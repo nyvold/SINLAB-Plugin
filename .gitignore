@@ -3,6 +3,7 @@
   *.pth
   *.ckpt
   *.h5
+  *.gz
   wandb/
   lightning_logs/
   runs/
