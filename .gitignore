@@ -1,11 +1,11 @@
-  data/
-  *.pt
-  *.pth
-  *.ckpt
-  *.h5
-  *.gz
-  wandb/
-  lightning_logs/
-  runs/
-  __pycache__/
-  *.pyc
+data/
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.gz
+wandb/
+lightning_logs/
+runs/
+__pycache__/
+*.pyc
