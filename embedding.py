@@ -17,4 +17,5 @@ print(fx_channel.num_params)
 params = torch.rand(preproc_audio.batch_size, fx_channel.num_params)
 
 out = fx_channel(preproc_audio, params)
-core.export_sig(out, 'out/out5.wav')
+# core.export_sig(out, 'out/out6.wav')
+
