@@ -1,4 +1,7 @@
 data/
+picks/
+pool/
+out/
 *.pt
 *.pth
 *.ckpt
