@@ -70,29 +70,70 @@ The project executes the stated future work of the first two.
 
 ## Current stage: retrieval MVP
 
-A retrieval baseline, not yet the trained model. Build a pool of (random EQ
-setting, CLAP embedding of the processed clip) pairs, embed a word with CLAP's
-text encoder, take the nearest neighbour, apply its setting. One CLAP pass
-instead of 1,800, it tests the premise cheaply, and the pool later becomes
-training data.
+A retrieval baseline, not yet the trained model. The same N random EQ settings
+are applied to several clips and embedded with CLAP, along with each clip's
+unprocessed (dry) version. A word is matched against the pool and the best
+setting is applied. Two ideas are compared:
 
-- `embedding.py` — produces one (setting, embedding) pair.
-- `pool.py` — builds an N-setting Sobol pool, writes wavs to `pool/`, embeds
-  in batches of 32, saves `pool.npz`, prints per-band dB deltas per word.
-- `try.py` — queries the saved pool with arbitrary words, writes
-  `picks/<word>.wav`, prints a band table.
+- **Idea 1:** match the text embedding against the processed clip's embedding.
+- **Idea 2 (delta):** match a text direction against processed minus dry, so
+  the embedding describes what the EQ changed rather than what the clip is.
+  Text direction: "this sound is w" minus either "this sound is not w"
+  (Text2FX's anchor) or the mean over SocialEQ's vocabulary (the default).
+
+Files:
+
+- `common.py` — shared helpers: clips, CLAP, text directions, EQ curve of a
+  setting (measured on an impulse), readable knobs, SocialEQ loading.
+- `pool.py` — builds the pool (default 4 clips × 500 Sobol settings, about
+  2.5 min), saves `pool.npz` (wavs in git-ignored `pool/`, about 350 MB).
+- `try.py` — queries the pool (`--idea`, `--clip`, `--search same|others`,
+  `--anchor`), writes `picks/<clip>/<word>.wav` plus an editable `.json`.
+- `render.py` — re-renders a pick after editing its `.json` knobs.
+- `eval.py` — all checks against SocialEQ (`data/socialeq/eqdescriptors.json`,
+  from the audealize_api repo, git-ignored).
+- `embedding.py` — the original one-pair prototype.
+
+### Results so far (2026-10-20, 4 clips × 500 settings)
+
+- **The delta removes the clip.** The same setting on two different clips
+  matches far better as a delta than as raw embeddings (cos 0.32 vs 0.10 for
+  different settings; idea 1: 0.42 vs 0.38). Delta similarity tracks EQ curve
+  similarity (rank correlation 0.44 vs 0.16).
+- **Picks agree with people only modestly.** On 25 hand-picked timbre words,
+  idea 2 (mean anchor) picks rank at about the 68th–70th percentile of the
+  pool for agreement with the SocialEQ curve (random = 50, 95% CI roughly
+  60–80). The best setting in the pool correlates 0.89 with people, so pool
+  size is not the bottleneck. On all 62 words (many are moods or noise) it is
+  barely above random.
+- **Text2FX's "not" anchor does worse than the mean anchor** (58th vs 68th
+  percentile on timbre words).
+- **Settings found on other clips work as well as same-clip ones** by the
+  SocialEQ measure (−2 percentile points, CI −5 to +1).
+- **The bottleneck is CLAP's text side.** CLAP's audio directions for opposite
+  words are opposite (warm/cold −0.71, bright/dark −0.78), but its text
+  directions are not (warm/cold +0.33 with the mean anchor, +0.29 with "not").
+  For 10 of 25 timbre words (including cold, heavy, clear, harsh, soft) CLAP
+  has the treble-vs-bass direction backwards. Averaging the top-k matches
+  instead of taking the best one does not help.
+- **Idea 1 suffers from a single pool entry winning for many words** (37% of
+  words), which explains warm = bright in the 200-setting pool. Idea 2 fixes
+  it (8%).
+- Query: about 60 ms on CPU. Pool: about 75 ms per setting per clip.
 
 ### Next steps
 
-1. Rebuild the pool at 2k and 10k; check whether "warm" and "bright" separate
-   (they returned the identical setting at 200). Also check for hub items that
-   win for most queries.
-2. Compare retrieved curves against SocialEQ's ground-truth curves.
-3. Test the delta query: audio difference vector against the
-   text-minus-anchor direction.
-4. Repeat on other clips (`salsa_piano.wav`, `speech.wav`) to see whether
-   picks are clip-dependent.
-5. Supervised small model trained on the pool, at three or four sizes, with
+1. Fix the text side, the actual bottleneck. Options: check whether
+   LAION-CLAP's text encoder separates opposite words (text-only check, no
+   pool needed); or ground words in people's data by using SocialEQ to define
+   each word's direction in CLAP's audio space, with CLAP text used only to
+   reach words outside SocialEQ. The latter needs a non-circular evaluation.
+2. Narrow the pool's gain range. Picks are drastic (warm: about +30 dB low
+   end) while SocialEQ curves are gentle; extreme settings will hurt in a
+   listening test.
+3. Text2FX comparison: run it on the same clips and words, timed. It uses the
+   "not" anchor, so check warm/cold before claiming similar results.
+4. Supervised small model trained on the pool, at three or four sizes, with
    latency, memory and energy per size. Then the listening test.
 
 ---
@@ -106,9 +147,14 @@ training data.
 - Text2FX is cloned into `text2fx/`, installed editable with `--no-deps`,
   imported as `text2fx.core`. Its files are tracked in git and the upstream
   repo has no LICENSE, so untracking it is advisable.
-- **MS CLAP 2023:** HTSAT, 44.1 kHz, 7 s, 64 mel bins, n_fft 1024, hop 320,
-  fmin 50, **fmax 8000** (CLAP is blind above 8 kHz, which matters for "air"
-  and "bright"). Embedding dimension **1024** (512 is LAION's).
+- **MS CLAP 2023:** HTSAT, 44.1 kHz input, 7 s, 64 mel bins, n_fft 1024,
+  hop 320. Embedding dimension **1024** (512 is LAION's).
+- **CLAP hears roughly 86 Hz to 19.3 kHz, not 50 Hz to 8 kHz.** The
+  fmin 50 / fmax 8000 in the 2023 config is ignored: `HTSATWrapper` builds its
+  mel filterbank from `msclap/models/config.py` (sample_rate 32000, fmax 14000),
+  but audio arrives at 44.1 kHz, so the real edges scale by 44.1/32. Checked on
+  the loaded model (nonzero mel bins 2..447) and empirically: a +20 dB boost
+  at 12–21 kHz moves the embedding about 3x more than a 6 dB level change.
 - `msclap.get_audio_embeddings` takes file paths, runs under no_grad, returns
   unnormalised embeddings, and **randomly crops clips longer than 7 s**. Keep
   clips at or under 7 s for reproducibility.

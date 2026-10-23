@@ -1,35 +1,49 @@
-"""Query the pool with any words: python try.py sharp dull warm muddy"""
-import sys
-import numpy as np, torch
+"""Query the pool with any words.
+Usage: python try.py warm bright dark --clip guitar --idea 2 --search same --anchor mean
+  --idea 1      match the text against the processed clip's embedding (the original pool)
+  --idea 2      match the text direction against processed-minus-original
+  --search      same: only entries made from --clip | others: only entries from the other clips
+"""
+import argparse, json, time
+import torch
 import text2fx.core as core
-from msclap import CLAP
+from common import (LUFS, load_clip, channel, load_clap, load_pool, deltas, unit, text_emb, prompt,
+                    text_directions, eq_curve, band_table, knobs, socialeq, corr)
 
-CLIP = 'text2fx/assets/guitar.wav'
-words = sys.argv[1:] or ['sharp', 'dull']
+ap = argparse.ArgumentParser()
+ap.add_argument('words', nargs='*', default=['warm', 'cold', 'bright', 'dark', 'sharp', 'dull'])
+ap.add_argument('--clip', default='guitar')
+ap.add_argument('--idea', type=int, choices=[1, 2], default=2)
+ap.add_argument('--search', choices=['same', 'others'], default='same')
+ap.add_argument('--anchor', choices=['not', 'mean'], default='mean')
+a = ap.parse_args()
 
-d = np.load('pool.npz', allow_pickle=True)
-settings = torch.tensor(d['params'])
-E = torch.tensor(d['emb'])
+settings, clips, dry, emb, text_mean = load_pool()
+ch = channel()
+seq = socialeq()
+clap = load_clap()
 
-sig = core.preprocess_audio(CLIP)
-ch = core.create_channel(['eq'])
-core.export_sig(sig.clone().normalize(-24), 'picks/original.wav')
+t0 = time.time()
+if a.idea == 1:
+    Q, P = text_emb(clap, [prompt(w) for w in a.words]), emb
+else:
+    Q, P = text_directions(clap, a.words, 'not' if a.anchor == 'not' else text_mean), unit(deltas(dry, emb))
+c = clips.index(a.clip)
+search = [c] if a.search == 'same' else [i for i in range(len(clips)) if i != c]
+scores = torch.einsum('cnd,wd->wcn', P[search], Q)        # (words, searched clips, settings)
+best = scores.flatten(1).argmax(1)
+src, k = best // len(settings), best % len(settings)
+print(f'query: {(time.time()-t0)*1000:.0f} ms for {len(a.words)} words (text embedding + search)\n')
 
-clap = CLAP(version='2023', use_cuda=False)
-T = clap.get_text_embeddings([f'this sound is {w}' for w in words])
-T = T / T.norm(dim=-1, keepdim=True)
-
-def bands(x, sr=44100):
-    X = np.abs(np.fft.rfft(x)); f = np.fft.rfftfreq(len(x), 1/sr)
-    return np.array([X[(f >= lo) & (f < hi)].sum() for lo, hi in
-                     [(20,250),(250,1000),(1000,4000),(4000,8000),(8000,20000)]])
-
-ref = bands(sig.samples.detach().numpy().ravel())
-print(f'{"word":>10}  {"idx":>5}   20-250  250-1k   1k-4k   4k-8k  8k-20k')
-for j, w in enumerate(words):
-    k = int((E @ T[j]).argmax())
-    out = ch(sig, settings[k:k+1]).normalize(-24)
-    core.export_sig(out, f'picks/{w}.wav')
-    dB = 20*np.log10((bands(out.samples.detach().numpy().ravel())+1e-9)/(ref+1e-9))
-    print(f'{w:>10}  {k:5d}  ' + '  '.join(f'{v:+6.1f}' for v in dB))
-print('\nwritten to picks/ — listen with:  afplay picks/original.wav')
+sig = load_clip(a.clip)
+core.export_sig(sig.clone().normalize(LUFS), f'picks/{a.clip}/original.wav')
+curves = eq_curve(ch, settings[k])
+print(f'{"word":>10}  {"pick":>17}   20-250  250-1k   1k-4k   4k-8k  8k-20k   r(SocialEQ)')
+for j, w in enumerate(a.words):
+    s = settings[k[j]]
+    core.export_sig(ch(sig, s[None]).normalize(LUFS), f'picks/{a.clip}/{w}.wav')
+    json.dump({'clip': a.clip, 'word': w, 'knobs': knobs(ch, s)}, open(f'picks/{a.clip}/{w}.json', 'w'), indent=2)
+    r = f'{corr(curves[j], seq[w][0]):+.2f}' if w in seq else '   -'
+    pick = f'{clips[search[src[j]]]}:{int(k[j])}'
+    print(f'{w:>10}  {pick:>17}  ' + '  '.join(f'{v:+6.1f}' for v in band_table(curves[j])) + f'   {r:>6}')
+print(f'\nwritten to picks/{a.clip}/ (wav + editable json) — listen with:  afplay picks/{a.clip}/original.wav')
