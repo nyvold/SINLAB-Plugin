@@ -11,11 +11,15 @@ source of truth for *what currently exists*.
 A master's thesis at **RITMO, University of Oslo**, in collaboration with
 **SINLAB**.
 
-The project trains **small models that map a word plus an audio clip to EQ
-settings** ("make this guitar warmer" → parametric EQ parameters). The model is
-built at **three or four sizes**, and a **listening test** finds the size at
-which smaller models stop being perceptibly worse. Short interviews follow the
-test.
+The system maps **a word plus an audio clip to EQ settings** ("make this
+guitar sound underwater" → parametric EQ parameters) by **retrieval**: a pool
+of (EQ setting, CLAP embedding change) pairs is searched with a CLAP text
+direction. **Retrieval is the thesis system** (decided 2026-10-25; it was
+earlier only a baseline for a trained model). The ladder is **pool size**: the
+system is built at three or four pool sizes, and a **listening test** finds the
+size at which smaller pools stop being perceptibly worse. Short interviews
+follow the test. Simplicity is a deliberate priority, so the project can be
+finished with results.
 
 Framing: less data and compute, sustainability, privacy, and explainability.
 The output is a set of adjustable knob settings, not processed audio, so the
@@ -53,12 +57,15 @@ The project executes the stated future work of the first two.
 - **EQ only.** Reverb is excluded: in Text2FX's study, random reverb settings
   scored as well as the methods.
 - **Input is audio plus word.** Word alone reduces to a lookup table.
-- **"Size" means capacity** (width, depth, parameter count). Not receptive
-  field (B&T already studied that) and not training data (a separate lever that
-  does not change inference cost).
-- **Encoder cost.** A frozen CLAP encoder would dwarf the size ladder, so
-  either train a small encoder or report head-only and total numbers
-  separately.
+- **"Size" means pool size** (number of EQ settings, possibly number of
+  clips). Replaces the earlier plan of model capacity. Early evidence: on
+  timbre words, agreement with people rises only slowly with pool size
+  (r +0.19 at 25 settings, +0.27 at 500), which suggests small pools may be
+  nearly as good, the kind of result the listening test should confirm or
+  refute.
+- **CLAP is frozen and shared by every pool size**, so its cost is constant;
+  report it separately from the pool-dependent costs (build time, memory,
+  search time).
 - **Loudness-normalise before embedding**, or embeddings partly encode volume.
 - **Evaluation** reuses Text2FX's −2 to +2 directional scale with noFX
   (attention check) and random baselines; B&T's MAE, multi-resolution STFT
@@ -131,10 +138,14 @@ Files:
 2. Narrow the pool's gain range. Picks are drastic (warm: about +30 dB low
    end) while SocialEQ curves are gentle; extreme settings will hurt in a
    listening test.
-3. Text2FX comparison: run it on the same clips and words, timed. It uses the
-   "not" anchor, so check warm/cold before claiming similar results.
-4. Supervised small model trained on the pool, at three or four sizes, with
-   latency, memory and energy per size. Then the listening test.
+3. Text2FX comparison: `demo.py` runs both side by side on one prompt
+   (Text2FX ≈ 5–6 min per prompt on CPU vs ≈ 0.1 s). Six prompts done on
+   guitar (2026-10-25), mixed results, comparable at a fraction of the cost.
+4. Search for new clips: embed the new clip, find similar pool clips, pick
+   among their entries. Needs a larger, varied set of clips (e.g. MUSDB18-HQ
+   stems).
+5. Choose the pool-size ladder (e.g. 25 / 100 / 500 / 2,000 settings), with
+   build time, memory and search time per size. Then the listening test.
 
 ---
 
@@ -171,8 +182,11 @@ Files:
 
 ## Open questions (NOT yet decided — do not assume)
 
-- **Thesis spine:** the model-size ladder, or the method ladder (presets,
-  retrieval, delta retrieval, trained model, Text2FX).
+- **Supervisor sign-off on retrieval as the system.** The supervisor
+  suggested training a small model from scratch; retrieval with a frozen CLAP
+  trains nothing. Raise it in the next meeting with the demo.
+- **What exactly the pool-size ladder varies:** number of settings only, or
+  also number of clips.
 - **Ethics (Sikt) and participant recruitment:** not started as of October
   2026. Both are long-lead and gate the spring study.
 - **Compute:** local Mac so far; RITMO/UiO HPC access not confirmed.

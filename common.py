@@ -62,8 +62,8 @@ def deltas(dry, emb):
     return emb - dry[:, None, :]
 
 
-def eq_curve(ch, settings, n=2**15):
-    """Magnitude response (dB) of each normalised setting at SocialEQ's 40 band frequencies.
+def eq_curve(ch, settings, n=2**15, freqs=EQ_freq_bands):
+    """Magnitude response (dB) of each normalised setting, by default at SocialEQ's 40 band frequencies.
     Measured on an impulse, so it describes the setting itself, not a particular recording."""
     x = torch.zeros(len(settings), 1, n)
     x[..., 0] = 1
@@ -71,7 +71,7 @@ def eq_curve(ch, settings, n=2**15):
         y = ch.modules[0].process_normalized(x, settings)
     H = torch.fft.rfft(y, dim=-1).abs()[:, 0]
     f = torch.fft.rfftfreq(n, 1 / ch.sample_rate)
-    idx = [int((f - b).abs().argmin()) for b in EQ_freq_bands]
+    idx = [int((f - b).abs().argmin()) for b in freqs]
     return (20 * torch.log10(H[:, idx] + 1e-9)).numpy()
 
 
