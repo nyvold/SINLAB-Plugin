@@ -1,4 +1,7 @@
 data/
+picks/
+pool/
+out/
 *.pt
 *.pth
 *.ckpt
@@ -10,3 +13,29 @@ runs/
 __pycache__/
 *.pyc
 *.md
+!CLAUDE.md
+
+# --- Python ---
+.venv/
+venv/
+env/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# --- macOS ---
+.DS_Store
+
+# --- Project outputs ---
+out.wav
+outputs/
+pool/
+*.npz
+*.npy
