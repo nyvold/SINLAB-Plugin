@@ -36,14 +36,14 @@ src, k = best // len(settings), best % len(settings)
 print(f'query: {(time.time()-t0)*1000:.0f} ms for {len(a.words)} words (text embedding + search)\n')
 
 sig = load_clip(a.clip)
-core.export_sig(sig.clone().normalize(LUFS), f'picks/{a.clip}/original.wav')
 curves = eq_curve(ch, settings[k])
 print(f'{"word":>10}  {"pick":>17}   20-250  250-1k   1k-4k   4k-8k  8k-20k   r(SocialEQ)')
 for j, w in enumerate(a.words):
     s = settings[k[j]]
-    core.export_sig(ch(sig, s[None]).normalize(LUFS), f'picks/{a.clip}/{w}.wav')
-    json.dump({'clip': a.clip, 'word': w, 'knobs': knobs(ch, s)}, open(f'picks/{a.clip}/{w}.json', 'w'), indent=2)
+    core.export_sig(sig.clone().normalize(LUFS), f'demo/{w}/original.wav')
+    core.export_sig(ch(sig, s[None]).normalize(LUFS), f'demo/{w}/retrieval.wav')
+    json.dump({'clip': a.clip, 'word': w, 'knobs': knobs(ch, s)}, open(f'demo/{w}/retrieval.json', 'w'), indent=2)
     r = f'{corr(curves[j], seq[w][0]):+.2f}' if w in seq else '   -'
     pick = f'{clips[search[src[j]]]}:{int(k[j])}'
     print(f'{w:>10}  {pick:>17}  ' + '  '.join(f'{v:+6.1f}' for v in band_table(curves[j])) + f'   {r:>6}')
-print(f'\nwritten to picks/{a.clip}/ (wav + editable json) — listen with:  afplay picks/{a.clip}/original.wav')
+print(f'\nwritten to demo/<word>/ (retrieval.wav + editable retrieval.json) — e.g.  afplay "demo/{a.words[0]}/retrieval.wav"')
