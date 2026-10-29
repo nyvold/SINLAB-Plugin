@@ -9,14 +9,32 @@ from common import CLIPS, LUFS, load_clip, channel, load_clap, unit, vocab_mean
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 500
 SEED = 0
 
-ch = channel()
-# Sobol covers the 18-dim parameter space better than uniform random
-settings = torch.quasirandom.SobolEngine(dimension=ch.num_params, scramble=True, seed=SEED).draw(N)
+def make_rand_eq_settings(n, seed=0) -> torch.Tensor:
+    # n EQ settings where
+    # dimension=18 are 
+    # EQs 6 bands (low_shelf, band0, band1, band2, band3, high_shelf) 
+    # times 
+    # 3 knobs (gain_db, cutoff_freq, q_factor)
+    # seed for repeatable settings. seed=0 n=500 will always make the same settings
+    # scramble=true: random but still evenly spread, without it seed is ignored and first settings are all 0 / 0.5
+    # Sobol covers the 18-dim parameter space better than uniform random
+    sobol = torch.quasirandom.SobolEngine(dimension=18, scramble=True, seed=seed)
+    return sobol.draw(n)
+
+settings = make_rand_eq_settings(N)
 clap = load_clap()
+ch = channel()
 
+def batch_embed(audio_files): # for bigger pool sizes
+    batches = []
+    for i in range(0, len(audio_files), 32):
+        batch = audio_files[i:i+32]
+        batches.append(clap.get_audio_embeddings(batch))        
+    all_embeddings = torch.cat(batches)
+    return unit(all_embeddings)
 
-def embed(paths):
-    return unit(torch.cat([clap.get_audio_embeddings(paths[i:i+32]) for i in range(0, len(paths), 32)]))
+def embed(audio_files): # fine for 500 x n_audio_files to test
+    return unit(clap.get_audio_embeddings(audio_files))
 
 
 dry, emb = [], []
