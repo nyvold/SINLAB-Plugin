@@ -88,18 +88,28 @@ setting is applied. Two ideas are compared:
   Text direction: "this sound is w" minus either "this sound is not w"
   (Text2FX's anchor) or the mean over SocialEQ's vocabulary (the default).
 
-Files:
+Files (the retrieval system is `pool.py` + `try.py` + `common.py`):
 
+- `pool.py` — builds the embedding space: 4 clips × N scrambled Sobol
+  settings (default 500, seed 0), saves `pool.npz` (the only file the query
+  needs; wavs also go to git-ignored `pool/`, about 350 MB).
+- `try.py` — the query: prompt → text direction → best setting for a pool
+  clip (`--clip`). Writes `demo/<prompt>/original.wav`, `retrieval.wav` and an
+  editable `retrieval.json`.
 - `common.py` — shared helpers: clips, CLAP, text directions, EQ curve of a
   setting (measured on an impulse), readable knobs, SocialEQ loading.
-- `pool.py` — builds the pool (default 4 clips × 500 Sobol settings, about
-  2.5 min), saves `pool.npz` (wavs in git-ignored `pool/`, about 350 MB).
-- `try.py` — queries the pool (`--idea`, `--clip`, `--search same|others`,
-  `--anchor`), writes `picks/<clip>/<word>.wav` plus an editable `.json`.
 - `render.py` — re-renders a pick after editing its `.json` knobs.
-- `eval.py` — all checks against SocialEQ (`data/socialeq/eqdescriptors.json`,
-  from the audealize_api repo, git-ignored).
-- `embedding.py` — the original one-pair prototype.
+- `text2fxdemo.py` — runs unmodified Text2FX on CPU (`"<prompt>" <soundfile>`,
+  default `--restarts 1`, paper uses 3), writes `demo/<prompt>/text2fx.wav` +
+  `.json`, so both methods' results sit in the same folder.
+- Deleted 2026-10-29 but in git history (restore from `ce0b205`): `eval.py`
+  (all SocialEQ checks behind the results below), `visualize.py` (PCA picture
+  of the pool), `demo.py` (both methods in one run), `embedding.py`.
+
+Dependencies outside the code: `text2fx/` (EQ, audio loading, the 4 clips in
+`text2fx/assets/`), `data/socialeq/eqdescriptors.json` (needed by `pool.py`
+for the mean anchor; git-ignored, download from the audealize_api repo,
+`static/data/`), and `.venv/`.
 
 ### Results so far (2026-10-20, 4 clips × 500 settings)
 
@@ -128,6 +138,28 @@ Files:
   it (8%).
 - Query: about 60 ms on CPU. Pool: about 75 ms per setting per clip.
 
+### Findings, 2026-10-25 to 2026-10-29
+
+- **Text2FX vs retrieval, 6 prompts on guitar:** Text2FX 5.3–6.1 min per
+  prompt on CPU (3 × 600 iterations), retrieval about 0.1 s. Mixed quality:
+  each wins some. Text2FX boosts treble on almost every prompt, including
+  "underwater" (+13 to +29 dB at 8–20 kHz).
+- **Prompt type matters more than the method.** Device or medium prompts with
+  a filtering signature work well ("old timey telephone", "airplane pilot",
+  "cheap laptop speaker", "underwater", "sharp as a knife"). EQ adjectives
+  (warm, gloomy, muddy) are inconsistent, objects or feelings ("thin ice",
+  "sweaty") near arbitrary, and non-EQ prompts ("beefy", "in your face",
+  "whispering") weak. Hypothesis, untested: CLAP's training captions describe
+  devices and media, rarely EQ adjectives. Use device/medium prompts in demos.
+- **Batch size barely matters on CPU:** 58 ms per clip one by one, 50 ms at
+  batch 8, 55 ms at 32, slower and memory-hungry above (93 ms and 3.9 GB at
+  64, 5.8 GB at 128). Don't send all files in one call.
+- **Embedding without writing wavs is possible and exact** (cosine 1.000000):
+  encode each clip as a 16-bit WAV in memory (io.BytesIO + soundfile), loop it
+  to 7 s, call `clap._get_audio_embeddings`. The 16-bit step is required:
+  without it cosines drop to 0.93–0.999, because CLAP's log spectrogram
+  amplifies tiny differences in near-silent samples (exact zeros vs 1e-8).
+
 ### Next steps
 
 1. Fix the text side, the actual bottleneck. Options: check whether
@@ -138,14 +170,21 @@ Files:
 2. Narrow the pool's gain range. Picks are drastic (warm: about +30 dB low
    end) while SocialEQ curves are gentle; extreme settings will hurt in a
    listening test.
-3. Text2FX comparison: `demo.py` runs both side by side on one prompt
-   (Text2FX ≈ 5–6 min per prompt on CPU vs ≈ 0.1 s). Six prompts done on
-   guitar (2026-10-25), mixed results, comparable at a fraction of the cost.
+3. Text2FX comparison over more prompts and clips (`text2fxdemo.py` +
+   `try.py`), preferably device/medium prompts. Test the prompt-type
+   hypothesis: e.g. 20 device/medium prompts vs 20 adjectives.
 4. Search for new clips: embed the new clip, find similar pool clips, pick
    among their entries. Needs a larger, varied set of clips (e.g. MUSDB18-HQ
    stems).
-5. Choose the pool-size ladder (e.g. 25 / 100 / 500 / 2,000 settings), with
-   build time, memory and search time per size. Then the listening test.
+5. Pool-size ladder. Build the largest pool once and take smaller pools as its
+   first N Sobol settings (each prefix is itself evenly spread, so smaller
+   pools are nested in larger ones; Sobol is most even at powers of 2, e.g.
+   32 / 512 / 8,192). Report build time, memory and search time per size.
+   Optionally repeat with a few seeds to show how much is luck. Then the
+   listening test.
+6. For big pools (10k+): in-memory embedding (see findings), resumable
+   chunked builds, float16 storage, GPU on UiO HPC (where batching pays off).
+   About 75 ms per setting per clip on CPU, so 100k × 4 clips ≈ 8 h.
 
 ---
 
