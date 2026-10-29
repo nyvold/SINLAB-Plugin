@@ -36,6 +36,12 @@ def batch_embed(audio_files): # for bigger pool sizes
 def embed(audio_files): # fine for 500 x n_audio_files to test
     return unit(clap.get_audio_embeddings(audio_files))
 
+def in_memory_embed(audio): 
+    # an embedding function that just uses audio in memory instead of writing
+    # entire pool onto disk before encoding it. 
+    # a big pool could mean many useless GBs written to disk
+    pass
+
 
 dry, emb = [], []
 for c in CLIPS:
