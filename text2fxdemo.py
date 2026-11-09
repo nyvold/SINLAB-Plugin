@@ -1,5 +1,5 @@
 """Prompt Text2FX on its own (unmodified Text2FX, run on CPU).
-Usage: python text2fxdemo.py "underwater" text2fx/assets/guitar.wav [--restarts 3] [--iters 600]
+Usage: python text2fxdemo.py "underwater" assets/guitar.wav [--restarts 3] [--iters 600]
 The paper uses 3 restarts x 600 iterations (about 6 min on CPU); the default here is 1 restart (about 2 min).
 Writes demo/<description>/: original.wav, text2fx.wav, text2fx.json (editable knobs, see render.py)"""
 import argparse, functools, json, time

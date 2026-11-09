@@ -1,19 +1,21 @@
 """Shared helpers for the retrieval MVP: clips, CLAP, text directions, EQ curves, knobs."""
 import json
+from pathlib import Path
 import numpy as np
 import torch
 import text2fx.core as core
 from text2fx.constants import EQ_freq_bands
 from msclap import CLAP
 
-CLIPS = ['guitar', 'salsa_piano', 'speech', 'lounge_loop']
+ASSETS = Path('assets')
+CLIPS = sorted(p.stem for p in ASSETS.glob('*.wav'))  # every .wav in assets/ goes into the pool, by file name
 LUFS = -24  # every clip, dry or processed, is normalised to this before embedding
 SOCIALEQ = 'data/socialeq/eqdescriptors.json'
 BANDS = [(20, 250), (250, 1000), (1000, 4000), (4000, 8000), (8000, 20000)]
 
 
 def load_clip(name):
-    return core.preprocess_audio(f'text2fx/assets/{name}.wav')
+    return core.preprocess_audio(ASSETS / f'{name}.wav')
 
 
 def channel():

@@ -106,8 +106,12 @@ Files (the retrieval system is `pool.py` + `try.py` + `common.py`):
   (all SocialEQ checks behind the results below), `visualize.py` (PCA picture
   of the pool), `demo.py` (both methods in one run), `embedding.py`.
 
-Dependencies outside the code: `text2fx/` (EQ, audio loading, the 4 clips in
-`text2fx/assets/`), `data/socialeq/eqdescriptors.json` (needed by `pool.py`
+Clips: every `.wav` in `assets/` goes into the pool (sorted by file name;
+sources and licenses in `assets/_sources.txt`). Add a clip by dropping a file
+there and rebuilding.
+
+Dependencies outside the code: `text2fx/` (EQ, audio loading),
+`data/socialeq/eqdescriptors.json` (needed by `pool.py`
 for the mean anchor; git-ignored, download from the audealize_api repo,
 `static/data/`), and `.venv/`.
 
