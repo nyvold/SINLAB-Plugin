@@ -6,8 +6,7 @@ import torch
 import text2fx.core as core
 from common import CLIPS, LUFS, load_clip, channel, load_clap, unit, vocab_mean
 
-N = int(sys.argv[1]) if len(sys.argv) > 1 else 500
-SEED = 0
+
 
 def make_rand_eq_settings(n, seed=0) -> torch.Tensor:
     # n EQ settings where
@@ -21,11 +20,8 @@ def make_rand_eq_settings(n, seed=0) -> torch.Tensor:
     sobol = torch.quasirandom.SobolEngine(dimension=18, scramble=True, seed=seed)
     return sobol.draw(n)
 
-settings = make_rand_eq_settings(N)
-clap = load_clap()
-ch = channel()
 
-def batch_embed(audio_files): # for bigger pool sizes
+def batch_embed(clap, audio_files): # for bigger pool sizes
     batches = []
     for i in range(0, len(audio_files), 32):
         batch = audio_files[i:i+32]
@@ -33,32 +29,48 @@ def batch_embed(audio_files): # for bigger pool sizes
     all_embeddings = torch.cat(batches)
     return unit(all_embeddings)
 
-def embed(audio_files): # fine for 500 x n_audio_files to test
-    return unit(clap.get_audio_embeddings(audio_files))
-
 def in_memory_embed(audio): 
     # an embedding function that just uses audio in memory instead of writing
     # entire pool onto disk before encoding it. 
     # a big pool could mean many useless GBs written to disk
     pass
 
+def build(eq, clap, settings):
+    dry, emb = [], []
+    for c in CLIPS:
+        t0 = time.time()
+        sig = load_clip(c)
+        core.export_sig(sig.clone().normalize(LUFS), f'pool/{c}/dry.wav')
+        paths, clipped = [], 0
+        for i in range(len(settings)):
+            out = eq(sig, settings[i:i+1]).normalize(LUFS) # LUFS = loudness units relative to full scale
+            clipped += int(out.audio_data.abs().max() > 1)
+            p = f'pool/{c}/{i:05d}.wav' # temporary before in-memory embedding
+            core.export_sig(out, p)
+            paths.append(p)
+        dry.append(batch_embed(clap, [f'pool/{c}/dry.wav'])[0])
+        emb.append(batch_embed(clap, paths))
+        print(f'{c:>12}: {len(settings)} settings in {time.time()-t0:.0f}s  ({clipped} clipped on export)')
+    return dry, emb
 
-dry, emb = [], []
-for c in CLIPS:
-    t0 = time.time()
-    sig = load_clip(c)
-    core.export_sig(sig.clone().normalize(LUFS), f'pool/{c}/dry.wav')
-    paths, clipped = [], 0
-    for i in range(N):
-        out = ch(sig, settings[i:i+1]).normalize(LUFS)
-        clipped += int(out.audio_data.abs().max() > 1)
-        p = f'pool/{c}/{i:05d}.wav'
-        core.export_sig(out, p)
-        paths.append(p)
-    dry.append(embed([f'pool/{c}/dry.wav'])[0])
-    emb.append(embed(paths))
-    print(f'{c:>12}: {N} settings in {time.time()-t0:.0f}s  ({clipped} clipped on export)')
+def save_pool(settings, seed, dry, emb, text_mean, path='pool.npz'):
+    np.savez(
+        path, 
+        params=settings.numpy(), 
+        clips=CLIPS, 
+        seed=seed, 
+        dry=torch.stack(dry).numpy(), 
+        emb=torch.stack(emb).numpy(), 
+        text_mean=text_mean.numpy())
+    
+if __name__ == '__main__':
+    N = int(sys.argv[1]) if len(sys.argv) > 1 else 500
+    SEED = 0
 
-np.savez('pool.npz', params=settings.numpy(), clips=CLIPS, seed=SEED,
-         dry=torch.stack(dry).numpy(), emb=torch.stack(emb).numpy(), text_mean=vocab_mean(clap).numpy())
-print(f'saved pool.npz: {len(CLIPS)} clips x {N} settings')
+    settings = make_rand_eq_settings(N, SEED)
+    clap = load_clap()
+    eq = channel()
+
+    dry, emb = build(eq, clap, settings)
+    save_pool(settings, SEED, dry, emb, vocab_mean(clap))
+    print(f'saved pool.npz: {len(CLIPS)} clips x {N} settings')
