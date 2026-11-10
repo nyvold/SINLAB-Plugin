@@ -39,3 +39,4 @@ outputs/
 pool/
 *.npz
 *.npy
+demo/
