@@ -1,15 +1,13 @@
-"""Prompt Text2FX on its own (unmodified Text2FX, run on CPU).
-Usage: python text2fxdemo.py "underwater" assets/guitar.wav [--restarts 3] [--iters 600]
-The paper uses 3 restarts x 600 iterations (about 6 min on CPU); the default here is 1 restart (about 2 min).
-Writes demo/<description>/: original.wav, text2fx.wav, text2fx.json (editable knobs, see render.py)"""
-import argparse, functools, json, time
+"""Prompt Text2FX on its own (unmodified Text2FX with its LAION-CLAP model, run on CPU).
+Usage: python text2fxdemo.py "underwater" ../assets/guitar.wav [--restarts 3] [--iters 600]
+The paper uses 3 restarts x 600 iterations (about 5 min on CPU); the default here is 1 restart (under 2 min).
+Writes demo/<description>/: original.wav, text2fx.wav, text2fx.json (editable knobs)"""
+import argparse, json, time
 from pathlib import Path
 import torch
 import text2fx.core as core
-import text2fx.msclap as t2f_msclap
 import text2fx.__main__ as t2f
-from msclap import CLAP
-from common import LUFS, channel, unit, text_emb, prompt, eq_curve, band_table, knobs
+from common import LUFS, DEMO, channel, load_clap, unit, text_emb, prompt, eq_curve, band_table, knobs
 
 ap = argparse.ArgumentParser()
 ap.add_argument('description')
@@ -17,13 +15,10 @@ ap.add_argument('soundfile')
 ap.add_argument('--restarts', type=int, default=1)
 ap.add_argument('--iters', type=int, default=600)
 a = ap.parse_args()
-out = f'demo/{a.description}'
+out = f'{DEMO}/{a.description}'
 
-# Text2FX's CLAP wrapper hardcodes CUDA, which fails on a Mac: swap in a CPU version at runtime
-t2f_msclap.CLAP = functools.partial(CLAP, use_cuda=False)
-wrapper = t2f_msclap.MSCLAPWrapper()
-t2f.get_model = lambda name: wrapper
-clap = wrapper.clap_model
+clap = load_clap()                            # LAION-CLAP through Text2FX's own wrapper
+t2f.get_model = lambda name: clap.text2fx     # otherwise Text2FX reloads the checkpoint on every restart
 
 ch = channel()
 sig = core.preprocess_audio(a.soundfile)
@@ -41,7 +36,7 @@ def score(setting, path):
 t0 = time.time()
 runs = []
 for r in range(a.restarts):
-    _, raw, _ = t2f.text2fx('ms_clap', a.soundfile, a.description, ch, device='cpu',
+    _, raw, _ = t2f.text2fx('laion_clap', a.soundfile, a.description, ch, device='cpu',
                             n_iters=a.iters, criterion='directional_loss')
     s = torch.sigmoid(raw.detach().reshape(1, -1))
     runs.append((score(s, f'{out}/text2fx_restart{r + 1}.wav'), s))

@@ -88,23 +88,32 @@ setting is applied. Two ideas are compared:
   Text direction: "this sound is w" minus either "this sound is not w"
   (Text2FX's anchor) or the mean over SocialEQ's vocabulary (the default).
 
-Files (the retrieval system is `pool.py` + `try.py` + `common.py`):
+Layout (2026-11-11): the Python engine lives in `engine/`; `interface/` is the
+JUCE plugin MVP (C++). `assets/`, `data/`, `pool/` (renders), `demo/`,
+`text2fx/` and `.venv/` stay at the repo root; `common.py` anchors all paths to
+its own location, so the scripts run from any folder.
+
+Files in `engine/` (the retrieval system is `pool.py` + `try.py` + `common.py`):
 
 - `pool.py` — builds the embedding space: 4 clips × N scrambled Sobol
-  settings (default 500, seed 0), saves `pool.npz` (the only file the query
-  needs; wavs also go to git-ignored `pool/`, about 350 MB).
-- `try.py` — the query: prompt → text direction → best setting for a pool
-  clip (`--clip`). Writes `demo/<prompt>/original.wav`, `retrieval.wav` and an
-  editable `retrieval.json`.
-- `common.py` — shared helpers: clips, CLAP, text directions, EQ curve of a
-  setting (measured on an impulse), readable knobs, SocialEQ loading.
-- `render.py` — re-renders a pick after editing its `.json` knobs.
-- `text2fxdemo.py` — runs unmodified Text2FX on CPU (`"<prompt>" <soundfile>`,
-  default `--restarts 1`, paper uses 3), writes `demo/<prompt>/text2fx.wav` +
-  `.json`, so both methods' results sit in the same folder.
+  settings (default 500, seed 0), saves `engine/pool.npz` (the only file the
+  query needs; wavs also go to git-ignored `pool/`, about 350 MB).
+  `engine/pool_msclap.npz` is the previous MS CLAP pool, kept for comparison.
+- `try.py` — the query: prompt → text direction (mean anchor) → best setting
+  for a pool clip (`--clip`, same-clip search). Writes
+  `demo/<prompt>/original.wav`, `retrieval.wav` and an editable
+  `retrieval.json`.
+- `common.py` — shared helpers: paths, clips, CLAP (`LaionClap`), text
+  directions, EQ curve of a setting (measured on an impulse), readable knobs,
+  SocialEQ loading.
+- `text2fxdemo.py` — runs unmodified Text2FX with its LAION model on CPU
+  (`"<prompt>" <soundfile>`, default `--restarts 1`, paper uses 3), writes
+  `demo/<prompt>/text2fx.wav` + `.json`, so both methods' results sit in the
+  same folder.
 - Deleted 2026-10-29 but in git history (restore from `ce0b205`): `eval.py`
   (all SocialEQ checks behind the results below), `visualize.py` (PCA picture
-  of the pool), `demo.py` (both methods in one run), `embedding.py`.
+  of the pool), `demo.py` (both methods in one run), `embedding.py`,
+  `render.py` (re-render a pick after editing its `.json` knobs).
 
 Clips: every `.wav` in `assets/` goes into the pool (sorted by file name;
 sources and licenses in `assets/_sources.txt`). Add a clip by dropping a file
@@ -115,7 +124,38 @@ Dependencies outside the code: `text2fx/` (EQ, audio loading),
 for the mean anchor; git-ignored, download from the audealize_api repo,
 `static/data/`), and `.venv/`.
 
-### Results so far (2026-10-20, 4 clips × 500 settings)
+### CLAP model: LAION-CLAP since 2026-11-11 (was MS CLAP 2023)
+
+Switched so the JUCE plugin can run the same model via ONNX. Loaded exactly as
+Text2FX's `laionclap.py` does: `630k-audioset-best.pt`, HTSAT-tiny, no
+fusion. The results sections below (2026-10-20 to 10-29) are **MS CLAP**
+numbers. Same eval (`eval.py` from `ce0b205`), 4 clips × 500, idea 2 mean
+anchor, same clip, MS → LAION:
+
+- Timbre words (25): percentile 68 → 62 (CIs overlap), r +0.27 → +0.19.
+  All 62 words: 55 → 60, r +0.08 → +0.15. Reliable words (19): 60 → 59.
+- Treble-vs-bass direction agrees with people: 50% → 68% of all words
+  (timbre 60% → 68%).
+- LAION's text side does not separate opposites either (warm/cold +0.66,
+  bright/dark +0.01); the audio side still does (−0.71, −0.79). The text side
+  remains the bottleneck.
+- The delta still removes the clip (rank corr with EQ curve 0.44 → 0.40), but
+  settings transfer between clips less (keeps 37% → 23% of the gain).
+- Demo prompts (mean over clips): device/medium prompts similar (underwater:
+  bass up, treble down; telephone and laptop speaker: bass cut); MS was better
+  on warm, dark and muffled.
+- Speed: query 46 ms, audio embedding ~40 ms per clip at batch 8, pool build
+  ~35 s per clip at 500 settings. Text2FX with LAION: ~1.7 min per restart.
+- **ONNX:** Hugging Face `laion/clap-htsat-unfused` (and its Xenova ONNX
+  export) is **not** Text2FX's checkpoint (cos 0.34–0.51; nearest is
+  `630k-best.pt`, 0.90–0.96, still not identical). Converting
+  `630k-audioset-best.pt` with transformers' `convert_clap_original_pytorch_to_hf.py`
+  mapping and exporting with `torch.onnx.export` is exact: cos 1.0000 for text
+  and audio (text 501 MB, audio 117 MB). The audio ONNX takes a 64-bin mel
+  (HF `ClapFeatureExtractor`, `truncation="rand_trunc"`, 48 kHz), the text ONNX
+  takes RoBERTa token ids + attention mask.
+
+### Results so far (2026-10-20, 4 clips × 500 settings, MS CLAP)
 
 - **The delta removes the clip.** The same setting on two different clips
   matches far better as a delta than as raw embeddings (cos 0.32 vs 0.10 for
@@ -166,9 +206,9 @@ for the mean anchor; git-ignored, download from the audealize_api repo,
 
 ### Next steps
 
-1. Fix the text side, the actual bottleneck. Options: check whether
-   LAION-CLAP's text encoder separates opposite words (text-only check, no
-   pool needed); or ground words in people's data by using SocialEQ to define
+1. Fix the text side, the actual bottleneck. LAION-CLAP's text encoder does
+   not separate opposite words either (checked 2026-11-11). Remaining option:
+   ground words in people's data by using SocialEQ to define
    each word's direction in CLAP's audio space, with CLAP text used only to
    reach words outside SocialEQ. The latter needs a non-circular evaluation.
 2. Narrow the pool's gain range. Picks are drastic (warm: about +30 dB low
@@ -197,12 +237,28 @@ for the mean anchor; git-ignored, download from the audealize_api repo,
 - Use **`.venv/bin/python`** (Python 3.14, torch 2.13). The `py` alias points
   at Homebrew Python with no torch.
 - Installed: torchaudio, dasp-pytorch, descript-audiotools, auraloss, msclap,
-  torchcodec (torchaudio delegates file loading to it; ffmpeg via Homebrew).
+  torchcodec (torchaudio delegates file loading to it; ffmpeg via Homebrew),
+  laion-clap 1.1.7 (`--no-deps`, plus ftfy, braceexpand, webdataset, wget,
+  h5py), onnxruntime.
+- **Keep numpy at 1.26.4.** laion-clap requires numpy < 2. Installing `onnx`
+  pulls ml-dtypes, which upgrades numpy to 2.x; it was uninstalled after the
+  ONNX export. Re-exporting needs `onnx` again (separate venv, or reinstall
+  numpy 1.26.4 afterwards).
 - Text2FX is cloned into `text2fx/`, installed editable with `--no-deps`,
   imported as `text2fx.core`. Its files are tracked in git and the upstream
   repo has no LICENSE, so untracking it is advisable.
-- **MS CLAP 2023:** HTSAT, 44.1 kHz input, 7 s, 64 mel bins, n_fft 1024,
-  hop 320. Embedding dimension **1024** (512 is LAION's).
+- **Text2FX's `laionclap.py` is broken upstream:** it imports
+  `PRETRAINED_DIR`, `DEVICE` and `download_file` from `text2fx.core`, which no
+  longer has them. `common.py` sets them on `core` before importing it (Text2FX
+  itself unedited). Checkpoint: `text2fx/pretrained/clap/630k-audioset-best.pt`
+  (1.9 GB, git-ignored).
+- **LAION-CLAP (current):** 48 kHz input, clips shorter than 10 s are looped
+  to 10 s (longer: random crop), 64 mel bins. Embedding dimension **512**.
+  Text2FX embeds in memory; `LaionClap.get_audio_embeddings` takes wav paths
+  (16-bit), cos 0.9995 with the in-memory route, deterministic.
+- **MS CLAP 2023 (previous):** HTSAT, 44.1 kHz input, 7 s, 64 mel bins, n_fft
+  1024, hop 320. Embedding dimension **1024**. The facts below about MS CLAP
+  apply to `pool_msclap.npz`.
 - **CLAP hears roughly 86 Hz to 19.3 kHz, not 50 Hz to 8 kHz.** The
   fmin 50 / fmax 8000 in the 2023 config is ignored: `HTSATWrapper` builds its
   mel filterbank from `msclap/models/config.py` (sample_rate 32000, fmax 14000),

@@ -4,12 +4,12 @@ For each word: find the pool setting whose change to the clip points most in the
 """
 import argparse, json, time
 import text2fx.core as core
-from common import (LUFS, load_clip, channel, load_clap, load_pool, unit, text_directions,
+from common import (LUFS, DEMO, load_clip, channel, load_clap, load_pool, unit, text_directions,
                     eq_curve, band_table, knobs, socialeq, corr)
 
 
 def query_vectors(clap, words, text_mean, dry, emb):
-    """word_directions: one per word, (words, 1024). setting_changes: one per setting for this clip, (settings, 1024)."""
+    """word_directions: one per word, (words, 512). setting_changes: one per setting for this clip, (settings, 512)."""
     word_directions = text_directions(clap, words, text_mean)   # "this sound is X" minus the average SocialEQ word
     setting_changes = unit(emb - dry)                           # what each setting changed: processed minus dry
     return word_directions, setting_changes
@@ -23,10 +23,10 @@ def search(word_directions, setting_changes):
 
 def write_result(eq, sig, clip, word, setting):
     """Render the picked setting on the clip and save audio + editable knobs to demo/<word>/."""
-    core.export_sig(sig.clone().normalize(LUFS), f'demo/{word}/original.wav')
-    core.export_sig(eq(sig, setting[None]).normalize(LUFS), f'demo/{word}/retrieval.wav')
+    core.export_sig(sig.clone().normalize(LUFS), f'{DEMO}/{word}/original.wav')
+    core.export_sig(eq(sig, setting[None]).normalize(LUFS), f'{DEMO}/{word}/retrieval.wav')
     json.dump({'clip': clip, 'word': word, 'knobs': knobs(eq, setting)},
-              open(f'demo/{word}/retrieval.json', 'w'), indent=2)
+              open(f'{DEMO}/{word}/retrieval.json', 'w'), indent=2)
 
 
 if __name__ == '__main__':
@@ -53,4 +53,4 @@ if __name__ == '__main__':
         write_result(eq, sig, a.clip, w, settings[k[j]])
         r = f'{corr(curves[j], seq[w][0]):+.2f}' if w in seq else '   -'
         print(f'{w:>10}  {int(k[j]):>8}  ' + '  '.join(f'{v:+6.1f}' for v in band_table(curves[j])) + f'   {r:>6}')
-    print(f'\nwritten to demo/<word>/  e.g.  afplay "demo/{a.words[0]}/retrieval.wav"')
+    print(f'\nwritten to {DEMO}/<word>/  e.g.  afplay "{DEMO}/{a.words[0]}/retrieval.wav"')
