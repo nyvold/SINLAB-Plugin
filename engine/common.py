@@ -1,16 +1,36 @@
 """Shared helpers for the retrieval MVP: clips, CLAP, text directions, EQ curves, knobs."""
-import json
+import contextlib, io, json
 from pathlib import Path
 import numpy as np
 import torch
+from audiotools import AudioSignal
 import text2fx.core as core
+import text2fx.constants as t2f_constants
 from text2fx.constants import EQ_freq_bands
-from msclap import CLAP
 
-ASSETS = Path('assets')
+
+def _download(url, folder):
+    path = Path(folder) / url.split('/')[-1]
+    torch.hub.download_url_to_file(url, str(path))
+    return path
+
+
+# Text2FX's LAION wrapper imports three names that its core.py no longer has (its LAION path went stale
+# upstream). Hand them over at runtime instead of editing Text2FX.
+core.PRETRAINED_DIR, core.DEVICE, core.download_file = t2f_constants.PRETRAINED_DIR, t2f_constants.DEVICE, _download
+from text2fx.laionclap import LAIONCLAPWrapper  # noqa: E402  (must come after the lines above)
+
+# paths are anchored to this file, so the scripts run from any folder
+ENGINE = Path(__file__).resolve().parent         # SINLAB-Plugin/engine
+ROOT = ENGINE.parent                              # SINLAB-Plugin
+ASSETS = ROOT / 'assets'
+SOCIALEQ = ROOT / 'data/socialeq/eqdescriptors.json'
+POOL = ENGINE / 'pool.npz'                        # the pool, the only file a query needs
+RENDERS = ROOT / 'pool'                           # wavs pool.py renders before embedding them
+DEMO = ROOT / 'demo'                              # try.py and text2fxdemo.py write results here
+
 CLIPS = sorted(p.stem for p in ASSETS.glob('*.wav'))  # every .wav in assets/ goes into the pool, by file name
 LUFS = -24  # every clip, dry or processed, is normalised to this before embedding
-SOCIALEQ = 'data/socialeq/eqdescriptors.json'
 BANDS = [(20, 250), (250, 1000), (1000, 4000), (4000, 8000), (8000, 20000)]
 
 
@@ -22,8 +42,29 @@ def channel():
     return core.create_channel(['eq'])
 
 
+class LaionClap:
+    """LAION-CLAP, loaded and used exactly as Text2FX does (its LAIONCLAPWrapper):
+    checkpoint 630k-audioset-best.pt, HTSAT-tiny audio encoder, RoBERTa text encoder, no fusion,
+    audio resampled to 48 kHz and looped to 10 s. Embeddings have 512 dimensions.
+    Same two methods msclap had, so pool.py and try.py don't care which CLAP this is."""
+
+    def __init__(self):
+        with contextlib.redirect_stdout(io.StringIO()):   # loading prints every parameter name
+            self.text2fx = LAIONCLAPWrapper()             # downloads the checkpoint to text2fx/pretrained/ once
+
+    def get_text_embeddings(self, texts):
+        with torch.no_grad():
+            return self.text2fx.get_text_embeddings(texts)
+
+    def get_audio_embeddings(self, paths):
+        """Wav files in, one embedding per file. Files in one call must have the same length."""
+        signals = AudioSignal.batch([AudioSignal(p) for p in paths])
+        with torch.no_grad():
+            return self.text2fx.get_audio_embeddings(signals)
+
+
 def load_clap():
-    return CLAP(version='2023', use_cuda=False)  # Text2FX's wrapper hardcodes CUDA
+    return LaionClap()
 
 
 def unit(x):
@@ -53,7 +94,7 @@ def text_directions(clap, words, anchor):
     return unit(T - A)
 
 
-def load_pool(path='pool.npz'):
+def load_pool(path=POOL):
     d = np.load(path)
     return (torch.tensor(d['params']), [str(c) for c in d['clips']],
             torch.tensor(d['dry']), torch.tensor(d['emb']), torch.tensor(d['text_mean']))

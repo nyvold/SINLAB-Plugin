@@ -4,7 +4,7 @@ import sys, time
 import numpy as np
 import torch
 import text2fx.core as core
-from common import CLIPS, LUFS, load_clip, channel, load_clap, unit, vocab_mean
+from common import CLIPS, LUFS, RENDERS, POOL, load_clip, channel, load_clap, unit, vocab_mean
 
 
 
@@ -40,20 +40,20 @@ def build(eq, clap, settings):
     for c in CLIPS:
         t0 = time.time()
         sig = load_clip(c)
-        core.export_sig(sig.clone().normalize(LUFS), f'pool/{c}/dry.wav')
+        core.export_sig(sig.clone().normalize(LUFS), f'{RENDERS}/{c}/dry.wav')
         paths, clipped = [], 0
         for i in range(len(settings)):
             out = eq(sig, settings[i:i+1]).normalize(LUFS) # LUFS = loudness units relative to full scale
             clipped += int(out.audio_data.abs().max() > 1)
-            p = f'pool/{c}/{i:05d}.wav' # temporary before in-memory embedding
+            p = f'{RENDERS}/{c}/{i:05d}.wav' # temporary before in-memory embedding
             core.export_sig(out, p)
             paths.append(p)
-        dry.append(batch_embed(clap, [f'pool/{c}/dry.wav'])[0])
+        dry.append(batch_embed(clap, [f'{RENDERS}/{c}/dry.wav'])[0])
         emb.append(batch_embed(clap, paths))
         print(f'{c:>12}: {len(settings)} settings in {time.time()-t0:.0f}s  ({clipped} clipped on export)')
     return dry, emb
 
-def save_pool(settings, seed, dry, emb, text_mean, path='pool.npz'):
+def save_pool(settings, seed, dry, emb, text_mean, path=POOL):
     np.savez(
         path, 
         params=settings.numpy(), 

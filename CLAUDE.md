@@ -25,6 +25,22 @@ Framing: less data and compute, sustainability, privacy, and explainability.
 The output is a set of adjustable knob settings, not processed audio, so the
 user can inspect and fine-tune the result.
 
+### Two parts: engine and plugin (2026-11-11)
+
+- **Engine** (Python, this repo, `engine/`): everything offline. Builds the
+  pool, evaluates it, compares with Text2FX, and exports a bundle for the
+  plugin.
+- **Plugin** (C++, JUCE, its own repo started from the Pamplejuce template):
+  everything per query, inside a DAW. The pool is imported as files; the query
+  (`try.py`) is rewritten in C++ with the Python code as the reference. No
+  Python runs inside the plugin.
+
+Big picture: DAW → unedited audio + effect description → plugin → processed
+audio + editable effect settings → back into the DAW, or exported as .wav or a
+settings file. The pool is a resource the plugin ships with (like a preset
+library), not a step in the per-query pipeline. Details and the expandability
+rules: see "Plugin and the engine–plugin contract" below.
+
 ### History of the direction
 
 The scope narrowed several times. Earlier plans (an audio + text → MIDI DAW
@@ -54,8 +70,10 @@ The project executes the stated future work of the first two.
 
 ## Design decisions (settled)
 
-- **EQ only.** Reverb is excluded: in Text2FX's study, random reverb settings
-  scored as well as the methods.
+- **EQ only (for the thesis).** Reverb is excluded: in Text2FX's study, random
+  reverb settings scored as well as the methods. The plugin is still built so
+  delay, reverb or compression can be added later (see the expandability
+  rules).
 - **Input is audio plus word.** Word alone reduces to a lookup table.
 - **"Size" means pool size** (number of EQ settings, possibly number of
   clips). Replaces the earlier plan of model capacity. Early evidence: on
@@ -77,7 +95,7 @@ The project executes the stated future work of the first two.
 
 ## Current stage: retrieval MVP
 
-A retrieval baseline, not yet the trained model. The same N random EQ settings
+The retrieval system (the thesis system since 2026-10-25). The same N random EQ settings
 are applied to several clips and embedded with CLAP, along with each clip's
 unprocessed (dry) version. A word is matched against the pool and the best
 setting is applied. Two ideas are compared:
@@ -88,23 +106,33 @@ setting is applied. Two ideas are compared:
   Text direction: "this sound is w" minus either "this sound is not w"
   (Text2FX's anchor) or the mean over SocialEQ's vocabulary (the default).
 
-Files (the retrieval system is `pool.py` + `try.py` + `common.py`):
+Layout (2026-11-11): the Python engine lives in `engine/`. `interface/` was
+created for the plugin but is empty: the plugin lives in its own repo instead.
+`assets/`, `data/`, `pool/` (renders), `demo/`, `text2fx/` and `.venv/` stay at
+the repo root; `common.py` anchors all paths to its own location, so the
+scripts run from any folder.
+
+Files in `engine/` (the retrieval system is `pool.py` + `try.py` + `common.py`):
 
 - `pool.py` — builds the embedding space: 4 clips × N scrambled Sobol
-  settings (default 500, seed 0), saves `pool.npz` (the only file the query
-  needs; wavs also go to git-ignored `pool/`, about 350 MB).
-- `try.py` — the query: prompt → text direction → best setting for a pool
-  clip (`--clip`). Writes `demo/<prompt>/original.wav`, `retrieval.wav` and an
-  editable `retrieval.json`.
-- `common.py` — shared helpers: clips, CLAP, text directions, EQ curve of a
-  setting (measured on an impulse), readable knobs, SocialEQ loading.
-- `render.py` — re-renders a pick after editing its `.json` knobs.
-- `text2fxdemo.py` — runs unmodified Text2FX on CPU (`"<prompt>" <soundfile>`,
-  default `--restarts 1`, paper uses 3), writes `demo/<prompt>/text2fx.wav` +
-  `.json`, so both methods' results sit in the same folder.
+  settings (default 500, seed 0), saves `engine/pool.npz` (the only file the
+  query needs; wavs also go to git-ignored `pool/`, about 350 MB).
+  `engine/pool_msclap.npz` is the previous MS CLAP pool, kept for comparison.
+- `try.py` — the query: prompt → text direction (mean anchor) → best setting
+  for a pool clip (`--clip`, same-clip search). Writes
+  `demo/<prompt>/original.wav`, `retrieval.wav` and an editable
+  `retrieval.json`.
+- `common.py` — shared helpers: paths, clips, CLAP (`LaionClap`), text
+  directions, EQ curve of a setting (measured on an impulse), readable knobs,
+  SocialEQ loading.
+- `text2fxdemo.py` — runs unmodified Text2FX with its LAION model on CPU
+  (`"<prompt>" <soundfile>`, default `--restarts 1`, paper uses 3), writes
+  `demo/<prompt>/text2fx.wav` + `.json`, so both methods' results sit in the
+  same folder.
 - Deleted 2026-10-29 but in git history (restore from `ce0b205`): `eval.py`
   (all SocialEQ checks behind the results below), `visualize.py` (PCA picture
-  of the pool), `demo.py` (both methods in one run), `embedding.py`.
+  of the pool), `demo.py` (both methods in one run), `embedding.py`,
+  `render.py` (re-render a pick after editing its `.json` knobs).
 
 Clips: every `.wav` in `assets/` goes into the pool (sorted by file name;
 sources and licenses in `assets/_sources.txt`). Add a clip by dropping a file
@@ -115,7 +143,38 @@ Dependencies outside the code: `text2fx/` (EQ, audio loading),
 for the mean anchor; git-ignored, download from the audealize_api repo,
 `static/data/`), and `.venv/`.
 
-### Results so far (2026-10-20, 4 clips × 500 settings)
+### CLAP model: LAION-CLAP since 2026-11-11 (was MS CLAP 2023)
+
+Switched so the JUCE plugin can run the same model via ONNX. Loaded exactly as
+Text2FX's `laionclap.py` does: `630k-audioset-best.pt`, HTSAT-tiny, no
+fusion. The results sections below (2026-10-20 to 10-29) are **MS CLAP**
+numbers. Same eval (`eval.py` from `ce0b205`), 4 clips × 500, idea 2 mean
+anchor, same clip, MS → LAION:
+
+- Timbre words (25): percentile 68 → 62 (CIs overlap), r +0.27 → +0.19.
+  All 62 words: 55 → 60, r +0.08 → +0.15. Reliable words (19): 60 → 59.
+- Treble-vs-bass direction agrees with people: 50% → 68% of all words
+  (timbre 60% → 68%).
+- LAION's text side does not separate opposites either (warm/cold +0.66,
+  bright/dark +0.01); the audio side still does (−0.71, −0.79). The text side
+  remains the bottleneck.
+- The delta still removes the clip (rank corr with EQ curve 0.44 → 0.40), but
+  settings transfer between clips less (keeps 37% → 23% of the gain).
+- Demo prompts (mean over clips): device/medium prompts similar (underwater:
+  bass up, treble down; telephone and laptop speaker: bass cut); MS was better
+  on warm, dark and muffled.
+- Speed: query 46 ms, audio embedding ~40 ms per clip at batch 8, pool build
+  ~35 s per clip at 500 settings. Text2FX with LAION: ~1.7 min per restart.
+- **ONNX:** Hugging Face `laion/clap-htsat-unfused` (and its Xenova ONNX
+  export) is **not** Text2FX's checkpoint (cos 0.34–0.51; nearest is
+  `630k-best.pt`, 0.90–0.96, still not identical). Converting
+  `630k-audioset-best.pt` with transformers' `convert_clap_original_pytorch_to_hf.py`
+  mapping and exporting with `torch.onnx.export` is exact: cos 1.0000 for text
+  and audio (text 501 MB, audio 117 MB). The audio ONNX takes a 64-bin mel
+  (HF `ClapFeatureExtractor`, `truncation="rand_trunc"`, 48 kHz), the text ONNX
+  takes RoBERTa token ids + attention mask.
+
+### Results so far (2026-10-20, 4 clips × 500 settings, MS CLAP)
 
 - **The delta removes the clip.** The same setting on two different clips
   matches far better as a delta than as raw embeddings (cos 0.32 vs 0.10 for
@@ -166,9 +225,9 @@ for the mean anchor; git-ignored, download from the audealize_api repo,
 
 ### Next steps
 
-1. Fix the text side, the actual bottleneck. Options: check whether
-   LAION-CLAP's text encoder separates opposite words (text-only check, no
-   pool needed); or ground words in people's data by using SocialEQ to define
+1. Fix the text side, the actual bottleneck. LAION-CLAP's text encoder does
+   not separate opposite words either (checked 2026-11-11). Remaining option:
+   ground words in people's data by using SocialEQ to define
    each word's direction in CLAP's audio space, with CLAP text used only to
    reach words outside SocialEQ. The latter needs a non-circular evaluation.
 2. Narrow the pool's gain range. Picks are drastic (warm: about +30 dB low
@@ -189,6 +248,99 @@ for the mean anchor; git-ignored, download from the audealize_api repo,
 6. For big pools (10k+): in-memory embedding (see findings), resumable
    chunked builds, float16 storage, GPU on UiO HPC (where batching pays off).
    About 75 ms per setting per clip on CPU, so 100k × 4 clips ≈ 8 h.
+7. Engine side of the plugin: commit the LAION migration (branch
+   `9-migrate-to-laionclap`), then write `engine/export.py` and the parity
+   files on a new branch (see the next section).
+
+---
+
+## Plugin and the engine–plugin contract (planned 2026-11-11)
+
+The user develops the plugin; the engine supplies it with a bundle. The
+plugin's query code is a C++ rewrite of `try.py`.
+
+### The bundle (`engine/export.py`, not written yet)
+
+Output in git-ignored `exports/<name>/`, e.g. `exports/eq-500-laion/`:
+
+- `manifest.json`: format version; encoder name and ONNX checksums; prompt
+  template `"this sound is {x}"`; anchor type (mean); embedding size (512);
+  loudness target (−24 LUFS); **effect chain description** (module types in
+  order, each knob's name and range, read from `channel()`); clip list; number
+  of settings; mel parameters of the audio encoder.
+- `settings.f32` (N × knobs, normalised 0–1), `changes.f32` (clips × N × 512,
+  already `unit(processed − dry)`), `dry.f32` (clips × 512), `text_mean.f32`
+  (512). Raw little-endian float32; shapes in the manifest. (`.npz` is awkward
+  to read in C++.)
+- `text_model.onnx` + `tokenizer.json` (RoBERTa BPE) and `audio_model.onnx`:
+  **our own export of `630k-audioset-best.pt`** (decided 2026-11-11), not
+  Xenova's, which is a different checkpoint. ONNX files go in a GitHub release
+  or a download script, not git (text 501 MB, audio 117 MB).
+- `parity/`: Python's answers that the C++ code must reproduce, one file per
+  step, so a mismatch points at the step that broke: prompt → token ids;
+  prompt → text embedding; prompt + clip → picked setting; setting → EQ curve
+  (`eq_curve`, SocialEQ's 40 frequencies); dry clip → mel → audio embedding.
+  Each becomes a Catch2 test in the plugin.
+
+### Rules for the C++ side
+
+- **The EQ must match dasp's `ParametricEQ`**, since the pool was scored with
+  it: same filter formulas, coefficients computed for the host's sample rate
+  (the pool was rendered at 44.1 kHz), checked against `eq_curve`. dasp may
+  filter through an FFT approximation (unverified), so expect close rather
+  than bit-exact curves.
+- Run ONNX inference on a background thread, never in `processBlock()`. Link
+  ONNX Runtime statically (JUCE forum advice for plugins).
+- The pool's renders are loudness-normalised to −24 LUFS; the plugin needs an
+  output gain policy (none, or compensation).
+- For now the user picks a pool clip as the "source type"; the user's own
+  audio is not embedded yet.
+- MVP order: (1) EQ + bundle loading, setting chosen by hand; (2) text encoder
+  + search, checked by the parity tests; (3) later, audio encoder + C++ mel
+  for user pools.
+
+### Keep it expandable
+
+Decisions made now so later features don't need a redesign:
+
+- **Effects are data.** A pool entry is a vector of normalised knobs for an
+  effect chain, and the manifest says which chain. The C++ side mirrors
+  Text2FX's `Channel`: a chain of modules, each with its knob list, ranges and
+  a process function, built from the manifest. Adding delay, reverb or
+  compression = a new module on both sides + a new pool. In `pool.py`, the
+  Sobol dimension (hard-coded 18) should come from the chain's knob count
+  (issue #5).
+- **The pool doesn't need dasp.** Retrieval needs no gradients, so any DSP can
+  render the pool (e.g. Spotify's pedalboard, which has a delay; dasp has
+  none). Long term, render the pool with the plugin's own C++ effects, so what
+  was scored is exactly what plays.
+- **User-built pools.** All clips share the same settings, so adding the
+  user's own material = render the shared settings on it, embed, append one
+  clip block. That is why the bundle carries the settings, the dry embeddings,
+  the audio encoder and its mel parameters from day one. Dry embeddings also
+  enable similar-clip search (find pool clips like the user's audio, search
+  their entries).
+- **The encoder is swappable.** Any joint audio–text model that exports to
+  ONNX can replace LAION-CLAP. Changing it = re-export the ONNX files + rebuild
+  the pool. The manifest's encoder name and checksums let the plugin refuse a
+  pool built with another encoder (a mismatch silently gives wrong picks).
+  Prompt template and anchor live in the manifest, not hard-coded in C++.
+- **Pool sizes.** Settings are a Sobol sequence, so the first N settings of
+  any bundle are a valid smaller pool; the ladder needs no extra files.
+
+### Plugin tooling
+
+- **VS Code + CMake** (extensions: CMake Tools, clangd, CodeLLDB). Xcode is the
+  toolchain and is used for Instruments when needed (`cmake -G Xcode`).
+- **Pamplejuce** template: start with "Use this template". Submodules: JUCE,
+  cmake-includes, melatonin_inspector, clap-juce-extensions. Catch2 tests,
+  C++23, CMake ≥ 3.25. Edit the "Change me!" values at the top of
+  `CMakeLists.txt` (names, bundle ID, 4-character manufacturer and plugin
+  codes; also a hard-coded "Pamplejuce" in `target_compile_definitions`).
+  Formats: AU, VST3, Standalone (drop AUv3). Its CI goes red until code
+  signing is set up.
+- **Naming clash:** "CLAP" in Pamplejuce (`clap-juce-extensions`) is the CLAP
+  *plugin format* (CLever Audio Plugin), unrelated to the CLAP model.
 
 ---
 
@@ -197,12 +349,28 @@ for the mean anchor; git-ignored, download from the audealize_api repo,
 - Use **`.venv/bin/python`** (Python 3.14, torch 2.13). The `py` alias points
   at Homebrew Python with no torch.
 - Installed: torchaudio, dasp-pytorch, descript-audiotools, auraloss, msclap,
-  torchcodec (torchaudio delegates file loading to it; ffmpeg via Homebrew).
+  torchcodec (torchaudio delegates file loading to it; ffmpeg via Homebrew),
+  laion-clap 1.1.7 (`--no-deps`, plus ftfy, braceexpand, webdataset, wget,
+  h5py), onnxruntime.
+- **Keep numpy at 1.26.4.** laion-clap requires numpy < 2. Installing `onnx`
+  pulls ml-dtypes, which upgrades numpy to 2.x; it was uninstalled after the
+  ONNX export. Re-exporting needs `onnx` again (separate venv, or reinstall
+  numpy 1.26.4 afterwards).
 - Text2FX is cloned into `text2fx/`, installed editable with `--no-deps`,
   imported as `text2fx.core`. Its files are tracked in git and the upstream
   repo has no LICENSE, so untracking it is advisable.
-- **MS CLAP 2023:** HTSAT, 44.1 kHz input, 7 s, 64 mel bins, n_fft 1024,
-  hop 320. Embedding dimension **1024** (512 is LAION's).
+- **Text2FX's `laionclap.py` is broken upstream:** it imports
+  `PRETRAINED_DIR`, `DEVICE` and `download_file` from `text2fx.core`, which no
+  longer has them. `common.py` sets them on `core` before importing it (Text2FX
+  itself unedited). Checkpoint: `text2fx/pretrained/clap/630k-audioset-best.pt`
+  (1.9 GB, git-ignored).
+- **LAION-CLAP (current):** 48 kHz input, clips shorter than 10 s are looped
+  to 10 s (longer: random crop), 64 mel bins. Embedding dimension **512**.
+  Text2FX embeds in memory; `LaionClap.get_audio_embeddings` takes wav paths
+  (16-bit), cos 0.9995 with the in-memory route, deterministic.
+- **MS CLAP 2023 (previous):** HTSAT, 44.1 kHz input, 7 s, 64 mel bins, n_fft
+  1024, hop 320. Embedding dimension **1024**. The facts below about MS CLAP
+  apply to `pool_msclap.npz`.
 - **CLAP hears roughly 86 Hz to 19.3 kHz, not 50 Hz to 8 kHz.** The
   fmin 50 / fmax 8000 in the 2023 config is ignored: `HTSATWrapper` builds its
   mel filterbank from `msclap/models/config.py` (sample_rate 32000, fmax 14000),
@@ -220,6 +388,11 @@ for the mean anchor; git-ignored, download from the audealize_api repo,
 - Cross-modal cosines are low and nearly identical across words. Only the
   ranking is meaningful, never the absolute similarity.
 - Embedding speed: ~56 ms per clip (10k ≈ 9 min, 50k ≈ 47 min).
+- **JUCE toolchain (checked 2026-11-11):** macOS 26.6.2 arm64, Xcode 16.4,
+  Apple clang 17, CMake 4.2.1, all above JUCE's minimums (Xcode 12.4, C++17,
+  CMake 3.22). The active developer directory is the Command Line Tools, so
+  `xcodebuild` fails until `sudo xcode-select -s
+  /Applications/Xcode.app/Contents/Developer`.
 
 ---
 
@@ -230,6 +403,10 @@ for the mean anchor; git-ignored, download from the audealize_api repo,
   trains nothing. Raise it in the next meeting with the demo.
 - **What exactly the pool-size ladder varies:** number of settings only, or
   also number of clips.
+- **Role of the JUCE plugin in the thesis:** deliverable, demonstrator (e.g.
+  for the listening test or interviews), or a side project beyond the thesis.
+- **Which DSP renders the pool long term:** dasp (now), another Python
+  library, or the plugin's own C++ effects.
 - **Ethics (Sikt) and participant recruitment:** not started as of October
   2026. Both are long-lead and gate the spring study.
 - **Compute:** local Mac so far; RITMO/UiO HPC access not confirmed.
