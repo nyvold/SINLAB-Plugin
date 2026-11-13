@@ -40,3 +40,6 @@ pool/
 *.npz
 *.npy
 demo/
+
+# --- Plugin bundles (engine/export*.py), large ONNX files ---
+exports/

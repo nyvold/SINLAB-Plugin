@@ -129,6 +129,14 @@ Files in `engine/` (the retrieval system is `pool.py` + `try.py` + `common.py`):
   (`"<prompt>" <soundfile>`, default `--restarts 1`, paper uses 3), writes
   `demo/<prompt>/text2fx.wav` + `.json`, so both methods' results sit in the
   same folder.
+- `export/` — the scripts that package the engine for the plugin:
+  - `export_encoder.py` — converts the LAION checkpoint to ONNX (via a Hugging
+    Face `ClapModel`) and checks it against laion-clap. Run once per encoder.
+  - `export.py` — turns `pool.npz` into the plugin bundle + parity files.
+  - `check_bundle.py` — uses a bundle the way the plugin will (numpy, ONNX
+    Runtime, `tokenizers`; no torch) and compares every step with the parity
+    files. Doubles as the reference for the C++ rewrite: one function per
+    plugin job (`query`, `knob_values`, `eq_filter`, `log_mel`).
 - Deleted 2026-10-29 but in git history (restore from `ce0b205`): `eval.py`
   (all SocialEQ checks behind the results below), `visualize.py` (PCA picture
   of the pool), `demo.py` (both methods in one run), `embedding.py`,
@@ -248,47 +256,71 @@ anchor, same clip, MS → LAION:
 6. For big pools (10k+): in-memory embedding (see findings), resumable
    chunked builds, float16 storage, GPU on UiO HPC (where batching pays off).
    About 75 ms per setting per clip on CPU, so 100k × 4 clips ≈ 8 h.
-7. Engine side of the plugin: commit the LAION migration (branch
-   `9-migrate-to-laionclap`), then write `engine/export.py` and the parity
-   files on a new branch (see the next section).
+7. ~~Engine side of the plugin~~: done 2026-11-11 (issue #11, branch
+   `11-export-pool-to-juce`): `export_encoder.py`, `export.py`,
+   `check_bundle.py`. Rerun `export.py` whenever the pool is rebuilt.
 
 ---
 
-## Plugin and the engine–plugin contract (planned 2026-11-11)
+## Plugin and the engine–plugin contract (2026-11-11)
 
-The user develops the plugin; the engine supplies it with a bundle. The
-plugin's query code is a C++ rewrite of `try.py`.
+The user develops the plugin; the engine supplies it with an encoder folder
+and a pool bundle. The plugin's query code is a C++ rewrite of `try.py`;
+`engine/export/check_bundle.py` shows every step in plain numpy.
 
-### The bundle (`engine/export.py`, not written yet)
+### The files (all in git-ignored `exports/`)
 
-Output in git-ignored `exports/<name>/`, e.g. `exports/eq-500-laion/`:
+Encoder and pool are separate folders, so several pools can share one
+encoder and swapping the encoder is a new folder, not a new format.
 
-- `manifest.json`: format version; encoder name and ONNX checksums; prompt
-  template `"this sound is {x}"`; anchor type (mean); embedding size (512);
-  loudness target (−24 LUFS); **effect chain description** (module types in
-  order, each knob's name and range, read from `channel()`); clip list; number
-  of settings; mel parameters of the audio encoder.
-- `settings.f32` (N × knobs, normalised 0–1), `changes.f32` (clips × N × 512,
-  already `unit(processed − dry)`), `dry.f32` (clips × 512), `text_mean.f32`
-  (512). Raw little-endian float32; shapes in the manifest. (`.npz` is awkward
-  to read in C++.)
-- `text_model.onnx` + `tokenizer.json` (RoBERTa BPE) and `audio_model.onnx`:
-  **our own export of `630k-audioset-best.pt`** (decided 2026-11-11), not
-  Xenova's, which is a different checkpoint. ONNX files go in a GitHub release
-  or a download script, not git (text 501 MB, audio 117 MB).
-- `parity/`: Python's answers that the C++ code must reproduce, one file per
-  step, so a mismatch points at the step that broke: prompt → token ids;
-  prompt → text embedding; prompt + clip → picked setting; setting → EQ curve
-  (`eq_curve`, SocialEQ's 40 frequencies); dry clip → mel → audio embedding.
-  Each becomes a Catch2 test in the plugin.
+`exports/encoders/laion-clap-630k-audioset-best/` (`export_encoder.py`, once):
+
+- `text_model.onnx` (501 MB): `input_ids`, `attention_mask` (int64) →
+  `text_embeds` (512). `audio_model.onnx` (117 MB): `input_features`
+  (float32 [1, 1, 1001, 64] log-mel) → `audio_embeds` (512). Both outputs
+  must be L2-normalised by the caller. **Our own export of
+  `630k-audioset-best.pt`**, not Xenova's (a different checkpoint). Matches
+  laion-clap at cos 1.000000.
+- `tokenizer.json` (roberta-base BPE, what laion-clap tokenizes with) +
+  vocab/merges; `preprocessor_config.json` and `mel_filters.f32` (513 × 64,
+  Slaney) for the mel; `encoder.json`: checksums, input/output shapes, the
+  mel recipe in words.
+- Ship the ONNX files via a GitHub release or a download script, not git.
+
+`exports/eq-500-laion/` (`export.py`, after every pool rebuild):
+
+- `manifest.json`: format version; encoder name + checkpoint/ONNX checksums
+  (refuse a mismatched encoder); query steps and prompt template; the mean
+  anchor; **effect chain description** (module types in order, knob names,
+  ranges and units, filter sections and formulas, read from `channel()`);
+  render details (44.1 kHz, peak limiting after each module, −24 LUFS after
+  the chain); clips; number of settings; Sobol seed; how to take a smaller
+  pool or add a clip.
+- `settings.f32` (500 × 18, normalised 0–1), `changes.f32` (4 × 500 × 512,
+  already `unit(processed − dry)`), `dry.f32` (4 × 512), `text_mean.f32`
+  (512). Raw little-endian float32, C order; shapes in the manifest.
+- `parity/`: Python's answers, one file per step, each with its tolerance:
+  `tokens.json` (10 prompts incl. case/punctuation/accents → ids), `text.json`
+  (embedding + direction), `query.json` (40 prompt × clip picks, top 5 and
+  margin), `eq.json` (10 settings → knobs → coefficients at 44.1 and 48 kHz →
+  dB at SocialEQ's 40 frequencies, IIR and dasp), `audio.json` + `audio/`
+  (dry wav → 48 kHz waveform → mel → embedding). Each can become a Catch2 test.
+
+Verified 2026-11-11 with `check_bundle.py` (no torch): tokens 10/10 exact,
+query 40/40 picks, EQ coefficients to 1e-15 and curves to 0.0005 dB, mel to
+4e-6 dB, audio embedding cos 1.000000.
 
 ### Rules for the C++ side
 
 - **The EQ must match dasp's `ParametricEQ`**, since the pool was scored with
-  it: same filter formulas, coefficients computed for the host's sample rate
-  (the pool was rendered at 44.1 kHz), checked against `eq_curve`. dasp may
-  filter through an FFT approximation (unverified), so expect close rather
-  than bit-exact curves.
+  it. Verified: dasp uses RBJ Audio EQ Cookbook biquads (low shelf, 4 peaking,
+  high shelf, Q form for the shelves) and applies the cascade through an FFT
+  (frequency sampling) approximation; an ordinary IIR biquad cascade matches
+  its magnitude response within 0.16 dB. Map 0–1 to knob values with the
+  manifest's ranges (fixed at 44.1 kHz; `band3` and `high_shelf` maxima are
+  `sr/2 − 1000` = 21050 Hz), then compute coefficients at the host's sample
+  rate and clamp frequencies below Nyquist. Use unrounded values:
+  `common.knobs()` rounds to 2 decimals for display only.
 - Run ONNX inference on a background thread, never in `processBlock()`. Link
   ONNX Runtime statically (JUCE forum advice for plugins).
 - The pool's renders are loudness-normalised to −24 LUFS; the plugin needs an
@@ -352,10 +384,11 @@ Decisions made now so later features don't need a redesign:
   torchcodec (torchaudio delegates file loading to it; ffmpeg via Homebrew),
   laion-clap 1.1.7 (`--no-deps`, plus ftfy, braceexpand, webdataset, wget,
   h5py), onnxruntime.
-- **Keep numpy at 1.26.4.** laion-clap requires numpy < 2. Installing `onnx`
-  pulls ml-dtypes, which upgrades numpy to 2.x; it was uninstalled after the
-  ONNX export. Re-exporting needs `onnx` again (separate venv, or reinstall
-  numpy 1.26.4 afterwards).
+- **Keep numpy at 1.26.4.** laion-clap and msclap cap numpy below 2 (a
+  precaution; laion-clap's code runs on numpy 2). A plain `pip install onnx`
+  upgrades numpy via ml-dtypes, so install it as
+  `pip install --no-deps onnx ml-dtypes` (works on numpy 1.26.4; `pip check`
+  complains, harmless). Needed only for `export_encoder.py`.
 - Text2FX is cloned into `text2fx/`, installed editable with `--no-deps`,
   imported as `text2fx.core`. Its files are tracked in git and the upstream
   repo has no LICENSE, so untracking it is advisable.
