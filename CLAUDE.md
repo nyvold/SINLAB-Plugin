@@ -30,7 +30,7 @@ user can inspect and fine-tune the result.
 - **Engine** (Python, this repo, `engine/`): everything offline. Builds the
   pool, evaluates it, compares with Text2FX, and exports a bundle for the
   plugin.
-- **Plugin** (C++, JUCE, its own repo started from the Pamplejuce template):
+- **Plugin** (C++, JUCE, this repo, `interface/`, started from the Pamplejuce template):
   everything per query, inside a DAW. The pool is imported as files; the query
   (`try.py`) is rewritten in C++ with the Python code as the reference. No
   Python runs inside the plugin.
@@ -106,8 +106,9 @@ setting is applied. Two ideas are compared:
   Text direction: "this sound is w" minus either "this sound is not w"
   (Text2FX's anchor) or the mean over SocialEQ's vocabulary (the default).
 
-Layout (2026-11-11): the Python engine lives in `engine/`. `interface/` was
-created for the plugin but is empty: the plugin lives in its own repo instead.
+Layout (2026-11-11): the Python engine lives in `engine/`, the JUCE plugin in
+`interface/` (decided 2026-11-13: one repo, so the bundle format and the C++
+loader change together; the plugin reads `../exports/` while developing).
 `assets/`, `data/`, `pool/` (renders), `demo/`, `text2fx/` and `.venv/` stay at
 the repo root; `common.py` anchors all paths to its own location, so the
 scripts run from any folder.
@@ -364,8 +365,12 @@ Decisions made now so later features don't need a redesign:
 
 - **VS Code + CMake** (extensions: CMake Tools, clangd, CodeLLDB). Xcode is the
   toolchain and is used for Instruments when needed (`cmake -G Xcode`).
-- **Pamplejuce** template: start with "Use this template". Submodules: JUCE,
-  cmake-includes, melatonin_inspector, clap-juce-extensions. Catch2 tests,
+- **Pamplejuce** template, copied into `interface/` (not "Use this template",
+  which makes a new repo). Its submodules (JUCE, cmake-includes,
+  melatonin_inspector, clap-juce-extensions) are re-added under
+  `interface/` with `git submodule add`; clone with
+  `--recurse-submodules`. Its `.github/` CI expects to be at the repo root:
+  move and adjust it, or leave it out. Catch2 tests,
   C++23, CMake ≥ 3.25. Edit the "Change me!" values at the top of
   `CMakeLists.txt` (names, bundle ID, 4-character manufacturer and plugin
   codes; also a hard-coded "Pamplejuce" in `target_compile_definitions`).

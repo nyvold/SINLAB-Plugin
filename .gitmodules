@@ -1,0 +1,12 @@
+[submodule "interface/JUCE"]
+	path = interface/JUCE
+	url = https://github.com/juce-framework/JUCE
+[submodule "interface/cmake"]
+	path = interface/cmake
+	url = https://github.com/sudara/cmake-includes.git
+[submodule "interface/modules/melatonin_inspector"]
+	path = interface/modules/melatonin_inspector
+	url = https://github.com/sudara/melatonin_inspector.git
+[submodule "interface/modules/clap-juce-extensions"]
+	path = interface/modules/clap-juce-extensions
+	url = https://github.com/free-audio/clap-juce-extensions.git
