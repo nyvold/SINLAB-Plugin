@@ -43,3 +43,6 @@ demo/
 
 # --- Plugin bundles (engine/export*.py), large ONNX files ---
 exports/
+
+# vs code
+.vscode/
