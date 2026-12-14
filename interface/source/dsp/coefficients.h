@@ -1,7 +1,12 @@
 #pragma once
 
-#include <array>
-#include <cmath>
-#include <numbers>
+struct Coefficients
+{
+    double b0;
+    double b1;
+    double b2;
+    double a1;
+    double a2;
+};
 
-using Coefficients = std::array<double, 6>;
+Coefficients peakingCoefficients (double gainDb, double freq, double q, double sampleRate);
