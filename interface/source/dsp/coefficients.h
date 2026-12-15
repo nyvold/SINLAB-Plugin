@@ -10,3 +10,7 @@ struct Coefficients
 };
 
 Coefficients peakingCoefficients (double gainDb, double freq, double q, double sampleRate);
+
+Coefficients lowShelfCoefficients (double gainDb, double freq, double q, double sampleRate);
+
+Coefficients highShelfCoefficients (double gainDb, double freq, double q, double sampleRate);
