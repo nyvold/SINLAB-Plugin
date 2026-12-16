@@ -10,7 +10,7 @@ class Biquad {
 
     private:
     // starts as a pass through filter, output=input
-    Coefficients c {1.0, 0.0, 0.0, 0.0, 0.0};
+    Coefficients coefficients {1.0, 0.0, 0.0, 0.0, 0.0};
     
     // x = previous inputs, 
     // y = previous outputs
