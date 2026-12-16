@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "dsp/Biquad.h"
+
 #if (MSVC)
 #include "ipps.h"
 #endif
@@ -39,5 +41,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
 private:
+    Biquad filters[2][6]; // 2 channels x 6 bands (lowshelf, 4 peaking, highshelf)
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };
