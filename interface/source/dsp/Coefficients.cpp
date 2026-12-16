@@ -1,4 +1,4 @@
-#include "coefficients.h"
+#include "Coefficients.h"
 #include <cmath>
 #include <numbers>
 
