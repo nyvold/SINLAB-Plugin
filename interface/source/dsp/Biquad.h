@@ -2,7 +2,7 @@
 
 #include "coefficients.h"
 
-class biquad {  
+class Biquad {  
     public:
     void setCoefficients(Coefficients newCoefficients);
     void reset();

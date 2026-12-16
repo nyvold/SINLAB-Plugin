@@ -1,12 +1,11 @@
-
 #include "Biquad.h"
 
-void setCoefficients(Coefficients newCoefficients){
+void Biquad::setCoefficients(Coefficients newCoefficients){
 
 }
-void reset(){
+void Biquad::reset(){
 
 }
-void process(float* samples, int numSamples){
-    
+void Biquad::process(float* samples, int numSamples){
+
 }
