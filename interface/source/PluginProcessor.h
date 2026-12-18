@@ -13,6 +13,7 @@ class PluginProcessor : public juce::AudioProcessor
 public:
     PluginProcessor();
     ~PluginProcessor() override;
+    juce::AudioProcessorValueTreeState parameters;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -42,6 +43,8 @@ public:
 
 private:
     Biquad filters[2][6]; // 2 channels x 6 bands (lowshelf, 4 peaking, highshelf)
-
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    
+    static BusesProperties createBusesProperties();
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

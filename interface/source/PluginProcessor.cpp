@@ -2,15 +2,16 @@
 #include "PluginEditor.h"
 
 //==============================================================================
+  juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
+  {
+    return BusesProperties()
+        .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+        .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+  }
+
 PluginProcessor::PluginProcessor()
-     : AudioProcessor (BusesProperties()
-                     #if ! JucePlugin_IsMidiEffect
-                      #if ! JucePlugin_IsSynth
-                       .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
-                      #endif
-                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
-                     #endif
-                       )
+    : AudioProcessor (createBusesProperties()),
+    parameters (*this, nullptr, "Parameters", createParameterLayout())
 {
 }
 
