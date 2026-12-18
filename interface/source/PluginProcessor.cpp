@@ -1,5 +1,9 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "juce_audio_processors_headless/juce_audio_processors_headless.h"
+#include "juce_core/juce_core.h"
+
+const int NUM_BANDS = 6;
 
 //==============================================================================
 juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
@@ -13,14 +17,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    struct BandInfo
+    struct Band
     {
         const char* name;
         float minFreq;
         float maxFreq;
     };
 
-    const BandInfo bands[6] = {
+    const Band bands[6] = {
         { "low_shelf", 20.0f, 2000.0f },
         { "band0", 80.0f, 2000.0f },
         { "band1", 2000.0f, 8000.0f },
@@ -28,6 +32,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
         { "band3", 12000.0f, 21050.0f },
         { "high_shelf", 4000.0f, 21050.0f },
     };
+
+    for (int band = 0; band < NUM_BANDS; ++band){
+        juce::String name = bands[band].name;
+        float minFreq = bands[band].minFreq;
+        float maxFreq = bands[band].maxFreq;
+
+        // gain
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { name + "_gain_db", 1},
+            name + " gain",
+            juce::NormalisableRange<float> (-20.0f, 20.0f),
+            0.0f));
+        
+            // frequency
+            float centre = std::sqrt (minFreq * maxFreq);
+            juce::NormalisableRange<float> freqRange(minFreq, maxFreq);
+            freqRange.setSkewForCentre(centre);
+
+            layout.add(std::make_unique<juce::AudioParameterFloat>(
+                juce::ParameterID { name + "_cutoff_freq", 1},
+                name + " freq",
+                freqRange,
+                centre));
+            
+    }
 
     return layout;
 }
@@ -202,7 +231,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         float* samples = buffer.getWritePointer (channel);
 
-        for (int band = 0; band < 6; ++band)
+        for (int band = 0; band < NUM_BANDS; ++band)
         {
             filters[channel][band].process (samples, numSamples);
         }
