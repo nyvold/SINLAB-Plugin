@@ -1,7 +1,21 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "juce_audio_processors_headless/juce_audio_processors_headless.h"
-#include "juce_core/juce_core.h"
+
+struct Band
+{
+    const char* name;
+    float minFreq;
+    float maxFreq;
+};
+
+const Band bands[NUM_BANDS] = {
+    { "low_shelf", 20.0f, 2000.0f },
+    { "band0", 80.0f, 2000.0f },
+    { "band1", 2000.0f, 8000.0f },
+    { "band2", 8000.0f, 12000.0f },
+    { "band3", 12000.0f, 21050.0f },
+    { "high_shelf", 4000.0f, 21050.0f },
+};
 
 //==============================================================================
 juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
@@ -14,22 +28,6 @@ juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
-
-    struct Band
-    {
-        const char* name;
-        float minFreq;
-        float maxFreq;
-    };
-
-    const Band bands[NUM_BANDS] = {
-        { "low_shelf", 20.0f, 2000.0f },
-        { "band0", 80.0f, 2000.0f },
-        { "band1", 2000.0f, 8000.0f },
-        { "band2", 8000.0f, 12000.0f },
-        { "band3", 12000.0f, 21050.0f },
-        { "high_shelf", 4000.0f, 21050.0f },
-    };
 
     for (int band = 0; band < NUM_BANDS; ++band)
     {
@@ -58,7 +56,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { name + "_q_factor", 1 },
             name + " Q",
-            juce::NormalisableRange<float>(0.1f, 6.0f),
+            juce::NormalisableRange<float> (0.1f, 6.0f),
             0.71f));
     }
 
@@ -251,7 +249,10 @@ bool PluginProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()
 {
-    return new PluginEditor (*this);
+    // TEMPORARY: JUCE's generic editor shows a slider for every parameter.
+    // Switch back to our own PluginEditor once the real UI is designed.
+    return new juce::GenericAudioProcessorEditor (*this);
+    // return new PluginEditor (*this);
 }
 
 //==============================================================================

@@ -45,6 +45,12 @@ public:
 
 private:
     Biquad filters[NUM_CHANNELS][NUM_BANDS]; // 2 channels x 6 bands (lowshelf, 4 peaking, highshelf)
+
+    std::atomic<float>* gainKnobs[NUM_BANDS];
+    std::atomic<float>* freqKnobs[NUM_BANDS];
+    std::atomic<float>* qKnobs[NUM_BANDS];
+
+    void updateFilters(double sampleRate);
     
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     static BusesProperties createBusesProperties();
