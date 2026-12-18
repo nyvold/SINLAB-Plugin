@@ -8,6 +8,8 @@
 #include "ipps.h"
 #endif
 
+const int NUM_BANDS = 6; // low shelf band, 4 peaking band, high shelf band
+const int NUM_CHANNELS = 2; // stereo
 class PluginProcessor : public juce::AudioProcessor
 {
 public:
@@ -42,7 +44,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
 private:
-    Biquad filters[2][6]; // 2 channels x 6 bands (lowshelf, 4 peaking, highshelf)
+    Biquad filters[NUM_CHANNELS][NUM_BANDS]; // 2 channels x 6 bands (lowshelf, 4 peaking, highshelf)
     
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     static BusesProperties createBusesProperties();

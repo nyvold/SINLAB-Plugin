@@ -3,8 +3,6 @@
 #include "juce_audio_processors_headless/juce_audio_processors_headless.h"
 #include "juce_core/juce_core.h"
 
-const int NUM_BANDS = 6;
-
 //==============================================================================
 juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
 {
@@ -24,7 +22,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
         float maxFreq;
     };
 
-    const Band bands[6] = {
+    const Band bands[NUM_BANDS] = {
         { "low_shelf", 20.0f, 2000.0f },
         { "band0", 80.0f, 2000.0f },
         { "band1", 2000.0f, 8000.0f },
@@ -33,29 +31,35 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
         { "high_shelf", 4000.0f, 21050.0f },
     };
 
-    for (int band = 0; band < NUM_BANDS; ++band){
+    for (int band = 0; band < NUM_BANDS; ++band)
+    {
         juce::String name = bands[band].name;
         float minFreq = bands[band].minFreq;
         float maxFreq = bands[band].maxFreq;
 
         // gain
-        layout.add(std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID { name + "_gain_db", 1},
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { name + "_gain_db", 1 },
             name + " gain",
             juce::NormalisableRange<float> (-20.0f, 20.0f),
             0.0f));
-        
-            // frequency
-            float centre = std::sqrt (minFreq * maxFreq);
-            juce::NormalisableRange<float> freqRange(minFreq, maxFreq);
-            freqRange.setSkewForCentre(centre);
 
-            layout.add(std::make_unique<juce::AudioParameterFloat>(
-                juce::ParameterID { name + "_cutoff_freq", 1},
-                name + " freq",
-                freqRange,
-                centre));
-            
+        // frequency
+        float centre = std::sqrt (minFreq * maxFreq);
+        juce::NormalisableRange<float> freqRange (minFreq, maxFreq);
+        freqRange.setSkewForCentre (centre);
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { name + "_cutoff_freq", 1 },
+            name + " freq",
+            freqRange,
+            centre));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { name + "_q_factor", 1 },
+            name + " Q",
+            juce::NormalisableRange<float>(0.1f, 6.0f),
+            0.71f));
     }
 
     return layout;
@@ -154,7 +158,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         { 18.508338928222656, 4092.3337534070015, 4.651356208324432 }, // high shelf
     };
 
-    for (int band = 0; band < 6; ++band)
+    for (int band = 0; band < NUM_BANDS; ++band)
     {
         double gainDb = setting[band][0];
         double freq = setting[band][1];
@@ -170,7 +174,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         else
             c = peakingCoefficients (gainDb, freq, q, sampleRate);
 
-        for (int channel = 0; channel < 2; ++channel)
+        for (int channel = 0; channel < NUM_CHANNELS; ++channel)
         {
             filters[channel][band].setCoefficients (c);
             filters[channel][band].reset();
@@ -224,7 +228,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
-    int numChannels = std::min (totalNumInputChannels, 2);
+    int numChannels = std::min (totalNumInputChannels, NUM_CHANNELS);
     int numSamples = buffer.getNumSamples();
 
     for (int channel = 0; channel < numChannels; ++channel)
