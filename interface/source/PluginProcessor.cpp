@@ -13,9 +13,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    const char* bandNames[6] = {"low_shelf", "band0", "band1", "band2", "band3", "high_shelf"};
-    float minFreq[6] = { 20.0f,   80.0f,   2000.0f, 8000.0f,  12000.0f, 4000.0f  };
-    float maxFreq[6] = { 2000.0f, 2000.0f, 8000.0f, 12000.0f, 21050.0f, 21050.0f };
+    struct BandInfo
+    {
+        const char* name;
+        float minFreq;
+        float maxFreq;
+    };
+
+    const BandInfo bands[6] = {
+        { "low_shelf", 20.0f, 2000.0f },
+        { "band0", 80.0f, 2000.0f },
+        { "band1", 2000.0f, 8000.0f },
+        { "band2", 8000.0f, 12000.0f },
+        { "band3", 12000.0f, 21050.0f },
+        { "high_shelf", 4000.0f, 21050.0f },
+    };
 
     return layout;
 }
