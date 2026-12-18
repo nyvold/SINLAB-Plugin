@@ -67,6 +67,16 @@ PluginProcessor::PluginProcessor()
     : AudioProcessor (createBusesProperties()),
       parameters (*this, nullptr, "Parameters", createParameterLayout())
 {
+    for (int band = 0; band < NUM_BANDS; ++band)
+    {
+        juce::String name = bands[band].name;
+
+        gainKnobs[band] = parameters.getRawParameterValue (name + "_gain_db");
+        freqKnobs[band] = parameters.getRawParameterValue (name + "_cutoff_freq");
+        qKnobs[band] = parameters.getRawParameterValue (name + "_q_factor");
+
+        jassert (gainKnobs[band] != nullptr && freqKnobs[band] != nullptr && qKnobs[band] != nullptr);
+    }
 }
 
 PluginProcessor::~PluginProcessor()
