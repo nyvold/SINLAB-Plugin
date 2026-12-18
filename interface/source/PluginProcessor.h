@@ -43,8 +43,9 @@ public:
 
 private:
     Biquad filters[2][6]; // 2 channels x 6 bands (lowshelf, 4 peaking, highshelf)
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     static BusesProperties createBusesProperties();
+    
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

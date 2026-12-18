@@ -9,6 +9,17 @@ juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
+juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    const char* bandNames[6] = {"low_shelf", "band0", "band1", "band2", "band3", "high_shelf"};
+    float minFreq[6] = { 20.0f,   80.0f,   2000.0f, 8000.0f,  12000.0f, 4000.0f  };
+    float maxFreq[6] = { 2000.0f, 2000.0f, 8000.0f, 12000.0f, 21050.0f, 21050.0f };
+
+    return layout;
+}
+
 PluginProcessor::PluginProcessor()
     : AudioProcessor (createBusesProperties()),
       parameters (*this, nullptr, "Parameters", createParameterLayout())
