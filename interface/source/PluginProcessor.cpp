@@ -169,18 +169,17 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
-    // This is the place where you'd normally do the guts of your plugin's
-    // audio processing...
-    // Make sure to reset the state if your inner loop is processing
-    // the samples and the outer loop is handling the channels.
-    // Alternatively, you can process the samples with the channels
-    // interleaved by keeping the same state.
-    for (int channel = 0; channel < totalNumInputChannels; ++channel)
-    {
-        auto* channelData = buffer.getWritePointer (channel);
-        juce::ignoreUnused (channelData);
-        // ..do something to the data...
+    int numChannels = std::min(totalNumInputChannels, 2);
+    int numSamples = buffer.getNumSamples();
+
+    for (int channel = 0; channel < numChannels; ++channel){
+        float* samples = buffer.getWritePointer(channel);
+
+        for (int band = 0; band < 6; ++band){
+            filters[channel][band].process(samples, numSamples);
+        }
     }
+    buffer.applyGain(0.1f); // TEMPORARY, here before testing for safety
 }
 
 //==============================================================================
