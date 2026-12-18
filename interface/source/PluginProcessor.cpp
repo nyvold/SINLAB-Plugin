@@ -2,16 +2,16 @@
 #include "PluginEditor.h"
 
 //==============================================================================
-  juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
-  {
+juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
+{
     return BusesProperties()
         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
-  }
+}
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor (createBusesProperties()),
-    parameters (*this, nullptr, "Parameters", createParameterLayout())
+      parameters (*this, nullptr, "Parameters", createParameterLayout())
 {
 }
 
@@ -27,29 +27,29 @@ const juce::String PluginProcessor::getName() const
 
 bool PluginProcessor::acceptsMidi() const
 {
-   #if JucePlugin_WantsMidiInput
+#if JucePlugin_WantsMidiInput
     return true;
-   #else
+#else
     return false;
-   #endif
+#endif
 }
 
 bool PluginProcessor::producesMidi() const
 {
-   #if JucePlugin_ProducesMidiOutput
+#if JucePlugin_ProducesMidiOutput
     return true;
-   #else
+#else
     return false;
-   #endif
+#endif
 }
 
 bool PluginProcessor::isMidiEffect() const
 {
-   #if JucePlugin_IsMidiEffect
+#if JucePlugin_IsMidiEffect
     return true;
-   #else
+#else
     return false;
-   #endif
+#endif
 }
 
 double PluginProcessor::getTailLengthSeconds() const
@@ -59,8 +59,8 @@ double PluginProcessor::getTailLengthSeconds() const
 
 int PluginProcessor::getNumPrograms()
 {
-    return 1;   // NB: some hosts don't cope very well if you tell them there are 0 programs,
-                // so this should be at least 1, even if you're not really implementing programs.
+    return 1; // NB: some hosts don't cope very well if you tell them there are 0 programs,
+    // so this should be at least 1, even if you're not really implementing programs.
 }
 
 int PluginProcessor::getCurrentProgram()
@@ -92,34 +92,36 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     // initialisation that you need..
     juce::ignoreUnused (samplesPerBlock);
 
-    double setting[6][3] = { // temporary
-          { 19.62693691253662,   345.45431196689606, 5.516409140825272  },  // low shelf
-          { 18.56018304824829,   857.8790092468262,  4.101186621189117  },  // band0(peaking)
-          { -0.1922285556793213, 7635.002136230469,  2.3660577148199082 },  // band1(peaking)
-          { 4.73646879196167,    10888.925313949585, 4.522211629152298  },  // band2(peaking)
-          { -13.372185230255127, 19753.16253900528,  0.7200199648737907 },  // band3(peaking)
-          { 18.508338928222656,  4092.3337534070015, 4.651356208324432  },  // high shelf
-      };
+    double setting[6][3] = {
+        // temporary
+        { 19.62693691253662, 345.45431196689606, 5.516409140825272 }, // low shelf
+        { 18.56018304824829, 857.8790092468262, 4.101186621189117 }, // band0(peaking)
+        { -0.1922285556793213, 7635.002136230469, 2.3660577148199082 }, // band1(peaking)
+        { 4.73646879196167, 10888.925313949585, 4.522211629152298 }, // band2(peaking)
+        { -13.372185230255127, 19753.16253900528, 0.7200199648737907 }, // band3(peaking)
+        { 18.508338928222656, 4092.3337534070015, 4.651356208324432 }, // high shelf
+    };
 
-    for (int band = 0;  band < 6; ++band){
+    for (int band = 0; band < 6; ++band)
+    {
         double gainDb = setting[band][0];
         double freq = setting[band][1];
         double q = setting[band][2];
 
-        freq = std::min(freq, 0.49 * sampleRate);
+        freq = std::min (freq, 0.49 * sampleRate);
 
         Coefficients c;
         if (band == 0)
-            c = lowShelfCoefficients(gainDb, freq, q, sampleRate);
+            c = lowShelfCoefficients (gainDb, freq, q, sampleRate);
         else if (band == 5)
-            c = highShelfCoefficients(gainDb, freq, q, sampleRate);
+            c = highShelfCoefficients (gainDb, freq, q, sampleRate);
         else
-            c = peakingCoefficients(gainDb, freq, q, sampleRate);
+            c = peakingCoefficients (gainDb, freq, q, sampleRate);
 
-        for (int channel = 0; channel < 2; ++channel){
-            filters[channel][band].setCoefficients(c);
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            filters[channel][band].setCoefficients (c);
             filters[channel][band].reset();
-
         }
     }
 }
@@ -132,33 +134,33 @@ void PluginProcessor::releaseResources()
 
 bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-  #if JucePlugin_IsMidiEffect
+#if JucePlugin_IsMidiEffect
     juce::ignoreUnused (layouts);
     return true;
-  #else
+#else
     // This is the place where you check if the layout is supported.
     // In this template code we only support mono or stereo.
     if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
-     && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+        && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
         return false;
 
     // This checks if the input layout matches the output layout
-   #if ! JucePlugin_IsSynth
+    #if !JucePlugin_IsSynth
     if (layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
         return false;
-   #endif
+    #endif
 
     return true;
-  #endif
+#endif
 }
 
 void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
-                                              juce::MidiBuffer& midiMessages)
+    juce::MidiBuffer& midiMessages)
 {
     juce::ignoreUnused (midiMessages);
 
     juce::ScopedNoDenormals noDenormals;
-    auto totalNumInputChannels  = getTotalNumInputChannels();
+    auto totalNumInputChannels = getTotalNumInputChannels();
     auto totalNumOutputChannels = getTotalNumOutputChannels();
 
     // In case we have more outputs than inputs, this code clears any output
@@ -170,17 +172,19 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
-    int numChannels = std::min(totalNumInputChannels, 2);
+    int numChannels = std::min (totalNumInputChannels, 2);
     int numSamples = buffer.getNumSamples();
 
-    for (int channel = 0; channel < numChannels; ++channel){
-        float* samples = buffer.getWritePointer(channel);
+    for (int channel = 0; channel < numChannels; ++channel)
+    {
+        float* samples = buffer.getWritePointer (channel);
 
-        for (int band = 0; band < 6; ++band){
-            filters[channel][band].process(samples, numSamples);
+        for (int band = 0; band < 6; ++band)
+        {
+            filters[channel][band].process (samples, numSamples);
         }
     }
-    buffer.applyGain(0.1f); // TEMPORARY, here before testing for safety
+    buffer.applyGain (0.1f); // TEMPORARY, here before testing for safety
 }
 
 //==============================================================================
