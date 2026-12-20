@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "juce_core/juce_core.h"
+#include <memory>
 
 struct Band
 {
@@ -188,11 +190,12 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     // initialisation that you need..
     juce::ignoreUnused (samplesPerBlock);
 
-    updateFilters(sampleRate);
+    updateFilters (sampleRate);
 
     for (int channel = 0; channel < NUM_CHANNELS; ++channel)
     {
-        for (int band = 0; band < NUM_BANDS; ++band){
+        for (int band = 0; band < NUM_BANDS; ++band)
+        {
             filters[channel][band].reset();
         }
     }
@@ -247,7 +250,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     int numChannels = std::min (totalNumInputChannels, NUM_CHANNELS);
     int numSamples = buffer.getNumSamples();
 
-    updateFilters(getSampleRate());
+    updateFilters (getSampleRate());
 
     for (int channel = 0; channel < numChannels; ++channel)
     {
@@ -280,14 +283,19 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
     // You should use this method to store your parameters in the memory block.
     // You could do that either as raw data, or use the XML or ValueTree classes
     // as intermediaries to make it easy to save and load complex data.
-    juce::ignoreUnused (destData);
+    std::unique_ptr<juce::XmlElement> xml (parameters.copyState().createXml());
+    copyXmlToBinary (*xml, destData);
 }
 
 void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     // You should use this method to restore your parameters from this memory block,
     // whose contents will have been created by the getStateInformation() call.
-    juce::ignoreUnused (data, sizeInBytes);
+    std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
+    if (xml != nullptr && xml->hasTagName (parameters.state.getType()))
+    {
+        parameters.replaceState (juce::ValueTree::fromXml (*xml));
+    }
 }
 
 //==============================================================================
