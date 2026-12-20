@@ -18,12 +18,6 @@ const Band bands[NUM_BANDS] = {
 };
 
 //==============================================================================
-juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
-{
-    return BusesProperties()
-        .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-        .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
-}
 
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
 {
@@ -61,6 +55,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
     }
 
     return layout;
+}
+
+juce::AudioProcessor::BusesProperties PluginProcessor::createBusesProperties()
+{
+    return BusesProperties()
+        .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+        .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
 PluginProcessor::PluginProcessor()
@@ -147,6 +148,36 @@ const juce::String PluginProcessor::getProgramName (int index)
 void PluginProcessor::changeProgramName (int index, const juce::String& newName)
 {
     juce::ignoreUnused (index, newName);
+}
+
+void PluginProcessor::updateFilters (double sampleRate)
+{
+    for (int band = 0; band < NUM_BANDS; ++band)
+    {
+        double gainDb = gainKnobs[band]->load();
+        double freq = freqKnobs[band]->load();
+        double q = qKnobs[band]->load();
+
+        freq = std::min (freq, 0.49 * sampleRate);
+
+        Coefficients c;
+        if (band == 0)
+        {
+            c = lowShelfCoefficients (gainDb, freq, q, sampleRate);
+        }
+        else if (band == NUM_BANDS - 1)
+        {
+            c = highShelfCoefficients (gainDb, freq, q, sampleRate);
+        }
+        else
+        {
+            c = peakingCoefficients (gainDb, freq, q, sampleRate);
+        }
+
+        for (int channel = 0; channel < NUM_CHANNELS; ++channel){
+            filters[channel][band].setCoefficients(c);
+        }
+    }
 }
 
 //==============================================================================
