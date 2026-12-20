@@ -247,6 +247,8 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     int numChannels = std::min (totalNumInputChannels, NUM_CHANNELS);
     int numSamples = buffer.getNumSamples();
 
+    updateFilters(getSampleRate());
+
     for (int channel = 0; channel < numChannels; ++channel)
     {
         float* samples = buffer.getWritePointer (channel);
@@ -256,7 +258,6 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             filters[channel][band].process (samples, numSamples);
         }
     }
-    buffer.applyGain (0.1f); // TEMPORARY, here before testing for safety
 }
 
 //==============================================================================
