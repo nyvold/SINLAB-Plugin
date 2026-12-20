@@ -174,8 +174,9 @@ void PluginProcessor::updateFilters (double sampleRate)
             c = peakingCoefficients (gainDb, freq, q, sampleRate);
         }
 
-        for (int channel = 0; channel < NUM_CHANNELS; ++channel){
-            filters[channel][band].setCoefficients(c);
+        for (int channel = 0; channel < NUM_CHANNELS; ++channel)
+        {
+            filters[channel][band].setCoefficients (c);
         }
     }
 }
@@ -187,35 +188,11 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     // initialisation that you need..
     juce::ignoreUnused (samplesPerBlock);
 
-    double setting[6][3] = {
-        // temporary
-        { 19.62693691253662, 345.45431196689606, 5.516409140825272 }, // low shelf
-        { 18.56018304824829, 857.8790092468262, 4.101186621189117 }, // band0(peaking)
-        { -0.1922285556793213, 7635.002136230469, 2.3660577148199082 }, // band1(peaking)
-        { 4.73646879196167, 10888.925313949585, 4.522211629152298 }, // band2(peaking)
-        { -13.372185230255127, 19753.16253900528, 0.7200199648737907 }, // band3(peaking)
-        { 18.508338928222656, 4092.3337534070015, 4.651356208324432 }, // high shelf
-    };
+    updateFilters(sampleRate);
 
-    for (int band = 0; band < NUM_BANDS; ++band)
+    for (int channel = 0; channel < NUM_CHANNELS; ++channel)
     {
-        double gainDb = setting[band][0];
-        double freq = setting[band][1];
-        double q = setting[band][2];
-
-        freq = std::min (freq, 0.49 * sampleRate);
-
-        Coefficients c;
-        if (band == 0)
-            c = lowShelfCoefficients (gainDb, freq, q, sampleRate);
-        else if (band == 5)
-            c = highShelfCoefficients (gainDb, freq, q, sampleRate);
-        else
-            c = peakingCoefficients (gainDb, freq, q, sampleRate);
-
-        for (int channel = 0; channel < NUM_CHANNELS; ++channel)
-        {
-            filters[channel][band].setCoefficients (c);
+        for (int band = 0; band < NUM_BANDS; ++band){
             filters[channel][band].reset();
         }
     }
