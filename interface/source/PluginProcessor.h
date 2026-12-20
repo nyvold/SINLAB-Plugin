@@ -2,15 +2,20 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "dsp/Biquad.h"
+
 #if (MSVC)
 #include "ipps.h"
 #endif
 
+const int NUM_BANDS = 6; // low shelf band, 4 peaking band, high shelf band
+const int NUM_CHANNELS = 2; // stereo
 class PluginProcessor : public juce::AudioProcessor
 {
 public:
     PluginProcessor();
     ~PluginProcessor() override;
+    juce::AudioProcessorValueTreeState parameters;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -39,5 +44,16 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
 private:
+    Biquad filters[NUM_CHANNELS][NUM_BANDS]; // 2 channels x 6 bands (lowshelf, 4 peaking, highshelf)
+
+    std::atomic<float>* gainKnobs[NUM_BANDS];
+    std::atomic<float>* freqKnobs[NUM_BANDS];
+    std::atomic<float>* qKnobs[NUM_BANDS];
+
+    void updateFilters(double sampleRate);
+    
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    static BusesProperties createBusesProperties();
+    
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

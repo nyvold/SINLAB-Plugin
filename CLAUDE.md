@@ -324,6 +324,33 @@ query 40/40 picks, EQ coefficients to 1e-15 and curves to 0.0005 dB, mel to
   `common.knobs()` rounds to 2 decimals for display only.
 - Run ONNX inference on a background thread, never in `processBlock()`. Link
   ONNX Runtime statically (JUCE forum advice for plugins).
+- **Real-time rules for the audio thread** (`processBlock()` and anything it
+  calls; JUCE course lesson 3.03). It must finish well inside the block's
+  length on *every* call (worst case, not average), so it must not:
+  1. allocate or free memory (incl. hidden: copying/`push_back` on
+     `std::vector`, `juce::String`, new `AudioBuffer`s). Allocate in the
+     constructor or `prepareToPlay()`, sized for the max block; hosts may still
+     send bigger blocks, so check `buffer.getNumSamples()`;
+  2. take locks. Share small values via `std::atomic<T>` plus
+     `static_assert(std::atomic<T>::is_always_lock_free)`; knobs are JUCE
+     parameters (already atomic);
+  3. start a thread or wait for one (`join`, `future.get`);
+  4. do I/O: files, `DBG`/logging, network;
+  5. run algorithms with unpredictable worst-case time;
+  6. call third-party code not documented as real-time safe (ONNX Runtime and
+     the tokenizer are not).
+- **How ANEQ meets them:** bundle + models load once at startup on a background
+  thread (one shared copy across plugin instances: the text model is 478 MB;
+  load 0.45 s, one prompt ~9 ms on CPU). A query runs on a background thread
+  started once, then sets the 18 knob parameters; the audio thread never waits
+  and only reads parameters and runs the biquads. **Trap:** do not update EQ
+  coefficients with `juce::dsp::IIR::Coefficients::make*Filter` in
+  `processBlock()`, since it allocates a new ref-counted object each call.
+  Compute the 6 RBJ numbers into a preallocated array instead (same formulas as
+  `eq_filter()` in `engine/export/check_bundle.py`, checked by `parity/eq.json`).
+- Keep audio state (knob values, chosen setting) in the processor, never the
+  editor: the host can create and destroy the editor at any time (lesson 3.02).
+  Compute coefficients in `prepareToPlay()` (sample rate) and when knobs change.
 - The pool's renders are loudness-normalised to −24 LUFS; the plugin needs an
   output gain policy (none, or compensation).
 - For now the user picks a pool clip as the "source type"; the user's own
