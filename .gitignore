@@ -13,7 +13,7 @@ runs/
 __pycache__/
 *.pyc
 *.md
-!CLAUDE.md
+CLAUDE.md
 text2fx/
 
 # --- Python ---
