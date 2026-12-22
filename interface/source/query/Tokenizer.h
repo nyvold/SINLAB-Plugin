@@ -7,7 +7,7 @@
 
 // RoBERTa's tokenizer (byte-level BPE), the one CLAP's text model was trained with.
 // Turns text into token ids, e.g. "this sound is warm" -> 0 9226 2369 16 3279 2.
-// Must give exactly the ids of Hugging Face's `tokenizers` (checked by parity/tokens.json).
+// Gives the same ids as Hugging Face's tokenizer.
 //
 // The three steps:
 //   1. split the text into words, punctuation and spaces (GPT-2's pre-tokenizer rules)

@@ -9,9 +9,9 @@ void AudioTap::push (const juce::AudioBuffer<float>& buffer, int numChannels)
 {
     int numSamples = buffer.getNumSamples();
     if (numChannels <= 0 || numSamples > fifo.getFreeSpace())
-        return; // the UI is behind (or closed): drop this block
+        return; // full, drop this block
 
-    // The free space may be split in two parts (the end and the start of the ring).
+    // the free space can wrap around the end of the buffer
     int start1, size1, start2, size2;
     fifo.prepareToWrite (numSamples, start1, size1, start2, size2);
 

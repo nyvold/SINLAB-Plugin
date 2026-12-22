@@ -11,9 +11,8 @@ namespace Ort
     struct Session;
 }
 
-// CLAP's text model (text_model.onnx, 501 MB), run with ONNX Runtime: token ids -> 512 numbers.
-// Slow (loading takes about a second, one prompt ~10 ms) and not real-time safe:
-// only ever use it from a background thread, never from processBlock().
+// CLAP's text model run with ONNX Runtime: token ids -> 512 numbers.
+// Slow, so only use it from a background thread.
 class TextEncoder
 {
 public:

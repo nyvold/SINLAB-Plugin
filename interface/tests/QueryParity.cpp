@@ -110,7 +110,7 @@ TEST_CASE ("plugin turns the knobs for a prompt", "[query]")
     INFO (plugin.textQuery.getStatus());
     REQUIRE (plugin.textQuery.isReady());
 
-    // The expected pick, computed directly from the pool the plugin loads (195 of 500 in the 500 pool, as Python)
+    // the expected pick, computed from the pool the plugin loads
     Pool pool;
     juce::String error;
     REQUIRE (pool.load (PluginProcessor::poolFolder(), error));

@@ -11,9 +11,8 @@ struct Knob
     float max;
 };
 
-// The pool bundle (exports/eq-500-laion/): 500 EQ settings and what each one does to each clip
-// in CLAP space. Loaded once, then only read, so several threads may read it at the same time.
-// C++ version of Bundle, query() and knob_values() in engine/export/check_bundle.py.
+// The pool: EQ settings and how each one changes each clip in CLAP space.
+// C++ version of Bundle in engine/export/check_bundle.py.
 class Pool
 {
 public:
@@ -33,13 +32,13 @@ public:
     juce::File encoderFolder;    // where the CLAP encoder for this pool lives
     juce::StringArray clips;     // "guitar", "lounge_loop", "salsa_piano", "speech"
     std::vector<Knob> knobs;     // 18 knobs
-    int numSettings = 0;         // 500
+    int numSettings = 0;
     int embeddingSize = 0;       // 512
 
 private:
     std::vector<float> settings; // numSettings x knobs, normalised 0-1
     std::vector<float> changes;  // clips x numSettings x embeddingSize, each row already unit length
-    std::vector<float> textMean; // embeddingSize, the mean anchor
+    std::vector<float> textMean; // mean text embedding
 };
 
 // Scales a vector to length 1.

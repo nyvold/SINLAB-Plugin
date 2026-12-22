@@ -62,7 +62,7 @@ bool Pool::load (const juce::File& folder, juce::String& error)
     for (int i = 0; i < clipList.size(); ++i)
         clips.add (clipList[i].toString());
 
-    // The knobs of the first (and for now only) effect: the 6-band EQ.
+    // the EQ's knobs
     knobs.clear();
     juce::var params = manifest["effects"]["chain"][0]["params"];
     for (int i = 0; i < params.size(); ++i)
@@ -129,7 +129,7 @@ int Pool::bestSetting (const std::vector<float>& textEmbedding, int clip) const
 
 std::vector<float> Pool::knobValues (int setting) const
 {
-    // real value = min + normalised * (max - min), linear, as knob_values() in check_bundle.py
+    // real value = min + normalised * (max - min)
     std::vector<float> values;
     for (size_t k = 0; k < knobs.size(); ++k)
     {

@@ -56,7 +56,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
             0.71f));
     }
 
-    // Keep the output as loud as the input, like the pool's renders (loudness-normalised).
+    // keeps the output as loud as the input
     layout.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "auto_gain", 1 },
         "Auto gain",
@@ -89,7 +89,7 @@ PluginProcessor::PluginProcessor()
     autoGainSwitch = parameters.getRawParameterValue ("auto_gain");
     jassert (autoGainSwitch != nullptr);
 
-    // Text -> EQ: load the pool and the text model on a background thread, then wait for prompts.
+    // loads the pool and the text model on a background thread
     textQuery.checkPool = [this] (const Pool& pool) { return checkPoolKnobs (pool); };
     textQuery.onResult = [this] (const std::vector<Knob>& knobs, const std::vector<float>& values) {
         applyKnobs (knobs, values);
@@ -203,7 +203,7 @@ juce::String PluginProcessor::bandName (int band)
     return bands[band].name;
 }
 
-// DEMO: prefer the big speech-only pool (8192 settings) when it has been built, else the 500 pool.
+// Uses the 8192 speech pool if it exists, otherwise the 500 pool.
 juce::File PluginProcessor::poolFolder()
 {
     juce::File exports (ANEQ_EXPORTS_DIR);
@@ -213,9 +213,7 @@ juce::File PluginProcessor::poolFolder()
     return exports.getChildFile ("eq-500-laion");
 }
 
-// The pool's knobs must be the plugin's parameters, with the same ranges, or a setting means
-// something different here than when the pool was scored. Runs on the query's background thread
-// (the parameter ranges never change after the constructor, so reading them there is safe).
+// Checks that the pool's knobs have the same names and ranges as the plugin's parameters.
 juce::String PluginProcessor::checkPoolKnobs (const Pool& pool) const
 {
     for (const Knob& knob : pool.knobs)
@@ -231,8 +229,7 @@ juce::String PluginProcessor::checkPoolKnobs (const Pool& pool) const
     return "";
 }
 
-// Runs on the message thread when a query has picked a setting: turn the 18 knobs to it.
-// setValueNotifyingHost also tells the DAW (automation, undo) and moves the knobs in the editor.
+// Sets the 18 parameters to the chosen setting (message thread).
 void PluginProcessor::applyKnobs (const std::vector<Knob>& knobs, const std::vector<float>& values)
 {
     ++queryCount;
@@ -271,7 +268,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     autoGain = 1.0f;
 }
 
-// Sum of squares of the first numChannels channels: how much energy this block has.
+// Sum of squares of all samples in the block.
 static double blockEnergy (const juce::AudioBuffer<float>& buffer, int numChannels)
 {
     double energy = 0.0;
@@ -348,9 +345,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
 
-    // Auto gain: follow the loudness in and out (smoothed over ~0.5 s) and scale the output
-    // so it is as loud as the input (within ~1 dB on the speech clip), as the pool's renders were.
-    // Without it, a +20 dB band can make the result clip.
+    // auto gain: scale the output to be as loud as the input (smoothed over ~0.5 s)
     double energyOut = blockEnergy (buffer, numChannels);
     double smoothing = 1.0 - std::exp (-numSamples / (0.5 * getSampleRate()));
     inputPower += smoothing * (energyIn - inputPower);
@@ -369,7 +364,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     }
 
     for (int channel = 0; channel < numChannels; ++channel)
-        buffer.applyGainRamp (channel, 0, numSamples, autoGain, targetGain); // ramp, so no clicks
+        buffer.applyGainRamp (channel, 0, numSamples, autoGain, targetGain); // ramp to avoid clicks
     autoGain = targetGain;
 
     outputTap.push (buffer, numChannels);

@@ -9,7 +9,7 @@ include (CPM)
 
 # Configures universal binaries and decides which version of macOS to support
 include(PamplejuceMacOS)
-# Override its macOS 10.14 minimum: ONNX Runtime (the text model) is built for macOS 14 and newer
+# ONNX Runtime needs macOS 14 or newer
 set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Support macOS down to Sonoma" FORCE)
 
 # Couple tweaks that IMO should be JUCE defaults
@@ -140,15 +140,12 @@ target_compile_definitions(SharedCode
     PRODUCT_NAME_WITHOUT_VERSION="${PRODUCT_NAME}"
 )
 
-# Where the plugin finds the pool bundle and the CLAP encoder (the repo's git-ignored exports/ folder).
-# DEMO: a fixed path on this machine; a proper install location comes later.
+# Where the plugin finds the pool and the CLAP encoder (fixed path for now)
 target_compile_definitions(SharedCode INTERFACE
     ANEQ_EXPORTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../exports")
 
-# ONNX Runtime runs CLAP's text model (text -> embedding). Microsoft's ready-built library,
-# downloaded once into build/_deps (MIT licence). Same version as the Python engine uses.
-# DEMO: arm64 only, and the AU finds the .dylib in build/_deps through its rpath, so it only
-# runs on this machine. Shipping it means copying the .dylib into the bundle (or linking statically).
+# ONNX Runtime runs CLAP's text model (MIT licence).
+# arm64 only, and the .dylib is found in build/_deps, so it only runs on this machine for now.
 set(ONNXRUNTIME_VERSION 1.31.1)
 CPMAddPackage(
     NAME onnxruntime

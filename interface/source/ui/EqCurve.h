@@ -7,16 +7,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
 
-// The EQ curve editor: a frequency response curve over a live spectrum analyzer.
-//
-//   - the white line is what the 6 bands do together (the frequency response)
-//   - each band is a dot on the line: drag sideways = frequency, up/down = gain,
-//     scroll (or option + drag) = Q (width), double-click = gain back to 0 dB
-//   - behind it, the spectrum of the audio: grey = going in, blue = coming out
-//
-// It shows the processor's parameters and changes them like the knobs did (with gestures, so the
-// DAW records automation). When a text query sets a new setting, the sound changes at once, but
-// the picture glides there in 0.7 s so you can see what changed.
+// The EQ curve over a live spectrum analyzer.
+// Drag a dot sideways = frequency, up/down = gain, scroll or option + drag = Q,
+// double-click = gain back to 0 dB.
 class EqCurve : public juce::Component, private juce::Timer
 {
 public:

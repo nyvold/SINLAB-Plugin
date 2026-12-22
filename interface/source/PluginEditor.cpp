@@ -25,7 +25,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     statusLabel.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
     addAndMakeVisible (statusLabel);
 
-    // the EQ curve with the spectrum behind it
+    // the EQ curve
     addAndMakeVisible (curve);
 
     timerCallback();

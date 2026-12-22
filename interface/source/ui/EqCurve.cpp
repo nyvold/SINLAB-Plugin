@@ -5,7 +5,7 @@
 
 const double MIN_FREQ = 20.0;
 const double MAX_FREQ = 20000.0;
-const double GAIN_RANGE_DB = 30.0;       // the curve's y axis: -30 to +30 dB (bands can add up past 20)
+const double GAIN_RANGE_DB = 30.0;       // curve y axis: -30 to +30 dB
 const float SPECTRUM_TOP_DB = 0.0f;      // the analyzer's y axis: -100 to 0 dBFS
 const float SPECTRUM_BOTTOM_DB = -100.0f;
 const double GLIDE_SECONDS = 0.7;        // how long the picture takes to reach a query's setting
@@ -70,8 +70,7 @@ void EqCurve::readParameters (float values[NUM_BANDS][3]) const
             values[band][k] = parameters[band][k]->convertFrom0to1 (parameters[band][k]->getValue());
 }
 
-// Normally the display shows the parameters as they are. After a text query it glides from the
-// old setting to the new one instead (frequency and Q on a log scale, so the movement looks even).
+// After a text query, the display glides from the old setting to the new one.
 void EqCurve::updateShownValues()
 {
     float actual[NUM_BANDS][3];
@@ -95,7 +94,7 @@ void EqCurve::updateShownValues()
 
     if (gliding)
     {
-        // Something else moved the parameters during the glide (the mouse, automation): stop gliding.
+        // the parameters moved during the glide (mouse, automation): stop gliding
         for (int band = 0; band < NUM_BANDS; ++band)
             for (int k = 0; k < 3; ++k)
                 if (std::abs (actual[band][k] - glideTo[band][k]) > 1e-4f * std::abs (glideTo[band][k]) + 1e-4f)
@@ -353,7 +352,7 @@ void EqCurve::paint (juce::Graphics& g)
     g.setColour (juce::Colour (0xff4aa3ff).withAlpha (0.45f));
     g.strokePath (output, juce::PathStrokeType (1.0f));
 
-    // the active band on its own, filled, so its width (Q) is visible
+    // the active band, filled
     int active = selected >= 0 ? selected : hovered;
     if (active >= 0)
     {

@@ -5,8 +5,7 @@ const int END_TOKEN = 2;    // </s>
 const int MAX_TOKENS = 77;  // laion-clap cuts longer prompts here
 
 //==============================================================================
-// Character classes for step 1. Hugging Face uses Unicode's full tables; these cover ASCII
-// exactly and approximate everything else (most non-ASCII characters are letters).
+// Character classes for step 1: exact for ASCII, approximate for other characters.
 
 static bool isSpace (char32_t c)
 {
@@ -70,7 +69,7 @@ static std::string toUtf8 (const std::u32string& text)
 }
 
 // Reads vocab.json, one flat object of 50265 "token": id pairs, e.g. {"<s>": 0, "Ġsound": 2369, ...}.
-// A small reader of our own: juce::JSON gets very slow with this many keys (20 s instead of 0.1 s).
+// Own reader, because juce::JSON is very slow with this many keys.
 static bool readVocabulary (const juce::File& file, std::unordered_map<std::string, int>& vocabulary)
 {
     juce::MemoryBlock data;

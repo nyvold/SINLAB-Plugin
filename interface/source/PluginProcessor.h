@@ -48,15 +48,14 @@ public:
     static juce::String bandName (int band); // "low_shelf", "band0", ... "high_shelf"
     static juce::File poolFolder();       // the pool bundle the text query loads
 
-    // Text -> EQ (runs on its own thread). Declared after `parameters`, so it is destroyed first.
+    // declared after parameters, so it is destroyed first
     TextQuery textQuery;
-    juce::String clipName { "speech" }; // the pool clip the query searches (DEMO: fixed)
+    juce::String clipName { "speech" }; // the clip the query searches
 
-    // For the editor's display: the audio before and after the EQ (for the spectrum analyzer),
-    // and how many query results have been applied (so the curve can animate those changes).
+    // audio before and after the EQ, for the spectrum analyzer
     AudioTap inputTap;
     AudioTap outputTap;
-    int queryCount = 0; // message thread only
+    int queryCount = 0; // number of queries applied, so the curve knows when to glide
 
 private:
     Biquad filters[NUM_CHANNELS][NUM_BANDS]; // 2 channels x 6 bands (lowshelf, 4 peaking, highshelf)
@@ -66,7 +65,7 @@ private:
     std::atomic<float>* qKnobs[NUM_BANDS];
     std::atomic<float>* autoGainSwitch = nullptr;
 
-    // Auto gain (audio thread only): smoothed loudness in and out, and the gain applied last block.
+    // auto gain (audio thread only)
     double inputPower = 0.0;
     double outputPower = 0.0;
     float autoGain = 1.0f;

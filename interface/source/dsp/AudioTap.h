@@ -3,21 +3,17 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <vector>
 
-// Copies audio from the audio thread to the UI (for the spectrum analyzer) without locks.
-//
-// A fixed-size ring buffer with one writer (the audio thread) and one reader (the UI timer).
-// juce::AbstractFifo keeps track of the read and write positions with atomics, so neither side
-// ever waits. If the UI falls behind and the buffer is full, new audio is simply dropped:
-// the picture misses a few samples, but the sound is never affected.
+// Lock-free ring buffer that copies audio from the audio thread to the UI.
+// When it is full, new audio is dropped.
 class AudioTap
 {
 public:
     AudioTap();
 
-    // Audio thread: mixes the first numChannels channels to mono and stores them. Real-time safe.
+    // audio thread: mixes to mono and stores the samples
     void push (const juce::AudioBuffer<float>& buffer, int numChannels);
 
-    // UI thread: copies up to maxSamples of the oldest stored samples into dest. Returns how many.
+    // UI thread: copies up to maxSamples into dest, returns how many
     int pull (float* dest, int maxSamples);
 
 private:
