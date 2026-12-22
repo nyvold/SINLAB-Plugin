@@ -56,6 +56,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParam
             0.71f));
     }
 
+    // Keep the output as loud as the input, like the pool's renders (loudness-normalised).
+    layout.add (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "auto_gain", 1 },
+        "Auto gain",
+        true));
+
     return layout;
 }
 
@@ -80,6 +86,15 @@ PluginProcessor::PluginProcessor()
 
         jassert (gainKnobs[band] != nullptr && freqKnobs[band] != nullptr && qKnobs[band] != nullptr);
     }
+    autoGainSwitch = parameters.getRawParameterValue ("auto_gain");
+    jassert (autoGainSwitch != nullptr);
+
+    // Text -> EQ: load the pool and the text model on a background thread, then wait for prompts.
+    textQuery.checkPool = [this] (const Pool& pool) { return checkPoolKnobs (pool); };
+    textQuery.onResult = [this] (const std::vector<Knob>& knobs, const std::vector<float>& values) {
+        applyKnobs (knobs, values);
+    };
+    textQuery.start (poolFolder());
 }
 
 PluginProcessor::~PluginProcessor()
@@ -183,6 +198,57 @@ void PluginProcessor::updateFilters (double sampleRate)
     }
 }
 
+juce::String PluginProcessor::bandName (int band)
+{
+    return bands[band].name;
+}
+
+// DEMO: prefer the big speech-only pool (8192 settings) when it has been built, else the 500 pool.
+juce::File PluginProcessor::poolFolder()
+{
+    juce::File exports (ANEQ_EXPORTS_DIR);
+    juce::File big = exports.getChildFile ("eq-8192-laion-speech");
+    if (big.getChildFile ("manifest.json").existsAsFile())
+        return big;
+    return exports.getChildFile ("eq-500-laion");
+}
+
+// The pool's knobs must be the plugin's parameters, with the same ranges, or a setting means
+// something different here than when the pool was scored. Runs on the query's background thread
+// (the parameter ranges never change after the constructor, so reading them there is safe).
+juce::String PluginProcessor::checkPoolKnobs (const Pool& pool) const
+{
+    for (const Knob& knob : pool.knobs)
+    {
+        juce::RangedAudioParameter* parameter = parameters.getParameter (knob.name);
+        if (parameter == nullptr)
+            return "the plugin has no knob called " + knob.name;
+
+        juce::NormalisableRange<float> range = parameter->getNormalisableRange();
+        if (std::abs (range.start - knob.min) > 0.001f || std::abs (range.end - knob.max) > 0.001f)
+            return knob.name + " has a different range in the pool";
+    }
+    return "";
+}
+
+// Runs on the message thread when a query has picked a setting: turn the 18 knobs to it.
+// setValueNotifyingHost also tells the DAW (automation, undo) and moves the knobs in the editor.
+void PluginProcessor::applyKnobs (const std::vector<Knob>& knobs, const std::vector<float>& values)
+{
+    ++queryCount;
+
+    for (size_t k = 0; k < knobs.size(); ++k)
+    {
+        juce::RangedAudioParameter* parameter = parameters.getParameter (knobs[k].name);
+        if (parameter == nullptr)
+            continue;
+
+        parameter->beginChangeGesture();
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (values[k]));
+        parameter->endChangeGesture();
+    }
+}
+
 //==============================================================================
 void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
@@ -199,6 +265,23 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
             filters[channel][band].reset();
         }
     }
+
+    inputPower = 0.0;
+    outputPower = 0.0;
+    autoGain = 1.0f;
+}
+
+// Sum of squares of the first numChannels channels: how much energy this block has.
+static double blockEnergy (const juce::AudioBuffer<float>& buffer, int numChannels)
+{
+    double energy = 0.0;
+    for (int channel = 0; channel < numChannels; ++channel)
+    {
+        const float* samples = buffer.getReadPointer (channel);
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+            energy += (double) samples[i] * samples[i];
+    }
+    return energy;
 }
 
 void PluginProcessor::releaseResources()
@@ -252,6 +335,9 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     updateFilters (getSampleRate());
 
+    double energyIn = blockEnergy (buffer, numChannels);
+    inputTap.push (buffer, numChannels);
+
     for (int channel = 0; channel < numChannels; ++channel)
     {
         float* samples = buffer.getWritePointer (channel);
@@ -261,6 +347,32 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             filters[channel][band].process (samples, numSamples);
         }
     }
+
+    // Auto gain: follow the loudness in and out (smoothed over ~0.5 s) and scale the output
+    // so it is as loud as the input (within ~1 dB on the speech clip), as the pool's renders were.
+    // Without it, a +20 dB band can make the result clip.
+    double energyOut = blockEnergy (buffer, numChannels);
+    double smoothing = 1.0 - std::exp (-numSamples / (0.5 * getSampleRate()));
+    inputPower += smoothing * (energyIn - inputPower);
+    outputPower += smoothing * (energyOut - outputPower);
+
+    float targetGain = 1.0f;
+    bool autoGainOn = autoGainSwitch->load() > 0.5f;
+    if (autoGainOn && inputPower > 1e-9 && outputPower > 1e-9)
+    {
+        targetGain = (float) std::sqrt (inputPower / outputPower);
+        targetGain = juce::jlimit (0.03f, 4.0f, targetGain); // -30 dB to +12 dB
+    }
+    else if (autoGainOn)
+    {
+        targetGain = autoGain; // silence: keep the last gain
+    }
+
+    for (int channel = 0; channel < numChannels; ++channel)
+        buffer.applyGainRamp (channel, 0, numSamples, autoGain, targetGain); // ramp, so no clicks
+    autoGain = targetGain;
+
+    outputTap.push (buffer, numChannels);
 }
 
 //==============================================================================
@@ -271,10 +383,7 @@ bool PluginProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()
 {
-    // TEMPORARY: JUCE's generic editor shows a slider for every parameter.
-    // Switch back to our own PluginEditor once the real UI is designed.
-    return new juce::GenericAudioProcessorEditor (*this);
-    // return new PluginEditor (*this);
+    return new PluginEditor (*this);
 }
 
 //==============================================================================

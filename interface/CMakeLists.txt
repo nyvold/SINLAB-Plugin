@@ -9,8 +9,8 @@ include (CPM)
 
 # Configures universal binaries and decides which version of macOS to support
 include(PamplejuceMacOS)
-# Override its macOS 10.14 minimum: newer Xcode warns that libc++ no longer supports it
-set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Support macOS down to Big Sur" FORCE)
+# Override its macOS 10.14 minimum: ONNX Runtime (the text model) is built for macOS 14 and newer
+set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Support macOS down to Sonoma" FORCE)
 
 # Couple tweaks that IMO should be JUCE defaults
 include(JUCEDefaults)
@@ -140,6 +140,26 @@ target_compile_definitions(SharedCode
     PRODUCT_NAME_WITHOUT_VERSION="${PRODUCT_NAME}"
 )
 
+# Where the plugin finds the pool bundle and the CLAP encoder (the repo's git-ignored exports/ folder).
+# DEMO: a fixed path on this machine; a proper install location comes later.
+target_compile_definitions(SharedCode INTERFACE
+    ANEQ_EXPORTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../exports")
+
+# ONNX Runtime runs CLAP's text model (text -> embedding). Microsoft's ready-built library,
+# downloaded once into build/_deps (MIT licence). Same version as the Python engine uses.
+# DEMO: arm64 only, and the AU finds the .dylib in build/_deps through its rpath, so it only
+# runs on this machine. Shipping it means copying the .dylib into the bundle (or linking statically).
+set(ONNXRUNTIME_VERSION 1.31.1)
+CPMAddPackage(
+    NAME onnxruntime
+    URL "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-osx-arm64-${ONNXRUNTIME_VERSION}.tgz"
+    DOWNLOAD_ONLY YES)
+add_library(onnxruntime SHARED IMPORTED)
+set_target_properties(onnxruntime PROPERTIES
+    IMPORTED_LOCATION "${onnxruntime_SOURCE_DIR}/lib/libonnxruntime.${ONNXRUNTIME_VERSION}.dylib"
+    IMPORTED_SONAME "@rpath/libonnxruntime.${ONNXRUNTIME_VERSION}.dylib"
+    INTERFACE_INCLUDE_DIRECTORIES "${onnxruntime_SOURCE_DIR}/include")
+
 # Link to any other modules you added (with juce_add_module) here!
 # Usually JUCE modules must have PRIVATE visibility
 # See https://github.com/juce-framework/JUCE/blob/master/docs/CMake%20API.md#juce_add_module
@@ -154,6 +174,7 @@ target_link_libraries(SharedCode
     juce_dsp
     juce_gui_basics
     juce_gui_extra
+    onnxruntime
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)

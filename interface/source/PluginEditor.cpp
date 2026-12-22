@@ -1,48 +1,84 @@
 #include "PluginEditor.h"
 
+const int MARGIN = 12;
+const int PROMPT_HEIGHT = 32;
+const int STATUS_HEIGHT = 22;
+
 PluginEditor::PluginEditor (PluginProcessor& p)
-    : AudioProcessorEditor (&p), processorRef (p)
+    : AudioProcessorEditor (&p), processorRef (p), curve (p)
 {
-    juce::ignoreUnused (processorRef);
+    // the text box
+    promptBox.setTextToShowWhenEmpty ("describe a sound", juce::Colours::grey);
+    promptBox.setFont (juce::FontOptions (17.0f));
+    promptBox.setIndents (8, 7);
+    promptBox.onReturnKey = [this] { sendPrompt(); };
+    addAndMakeVisible (promptBox);
 
-    addAndMakeVisible (inspectButton);
+    goButton.onClick = [this] { sendPrompt(); };
+    addAndMakeVisible (goButton);
 
-    // this chunk of code instantiates and opens the melatonin inspector
-    inspectButton.onClick = [&] {
-        if (!inspector)
-        {
-            inspector = std::make_unique<melatonin::Inspector> (*this);
-            inspector->onClose = [this]() { inspector.reset(); };
-        }
+    addAndMakeVisible (autoGainButton);
+    autoGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        processorRef.parameters, "auto_gain", autoGainButton);
 
-        inspector->setVisible (true);
-    };
+    statusLabel.setFont (juce::FontOptions (13.0f));
+    statusLabel.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
+    addAndMakeVisible (statusLabel);
 
-    // Make sure that before the constructor has finished, you've set the
-    // editor's size to whatever you need it to be.
-    setSize (400, 300);
+    // the EQ curve with the spectrum behind it
+    addAndMakeVisible (curve);
+
+    timerCallback();
+    startTimerHz (10);
+
+    setResizable (true, true);
+    setResizeLimits (600, 380, 1600, 1000);
+    setSize (820, 480);
 }
 
 PluginEditor::~PluginEditor()
 {
+    stopTimer();
+}
+
+void PluginEditor::sendPrompt()
+{
+    juce::String prompt = promptBox.getText().trim();
+    if (prompt.isEmpty())
+        return;
+
+    if (! processorRef.textQuery.isReady())
+    {
+        statusLabel.setText ("still loading, try again in a moment", juce::dontSendNotification);
+        return;
+    }
+    processorRef.textQuery.ask (prompt, processorRef.clipName);
+}
+
+void PluginEditor::timerCallback()
+{
+    statusLabel.setText (processorRef.textQuery.getStatus(), juce::dontSendNotification);
 }
 
 void PluginEditor::paint (juce::Graphics& g)
 {
-    // (Our component is opaque, so we must completely fill the background with a solid colour)
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
-
-    auto area = getLocalBounds();
-    g.setColour (juce::Colours::white);
-    g.setFont (16.0f);
-    auto helloWorld = juce::String ("Hello from ") + PRODUCT_NAME_WITHOUT_VERSION + " v" VERSION + " running in " + CMAKE_BUILD_TYPE;
-    g.drawText (helloWorld, area.removeFromTop (150), juce::Justification::centred, false);
 }
 
 void PluginEditor::resized()
 {
-    // layout the positions of your child components here
-    auto area = getLocalBounds();
-    area.removeFromBottom(50);
-    inspectButton.setBounds (getLocalBounds().withSizeKeepingCentre(100, 50));
+    juce::Rectangle<int> area = getLocalBounds().reduced (MARGIN);
+
+    juce::Rectangle<int> promptRow = area.removeFromTop (PROMPT_HEIGHT);
+    autoGainButton.setBounds (promptRow.removeFromRight (100));
+    promptRow.removeFromRight (6);
+    goButton.setBounds (promptRow.removeFromRight (60));
+    promptRow.removeFromRight (6);
+    promptBox.setBounds (promptRow);
+
+    area.removeFromTop (6);
+    statusLabel.setBounds (area.removeFromTop (STATUS_HEIGHT));
+    area.removeFromTop (6);
+
+    curve.setBounds (area);
 }
